@@ -158,4 +158,14 @@ if not ok then
 end
 
 say(("✓ 加载完成 v%s"):format(tostring(result and result.Version)))
+say("库已就绪，但还没有窗口。接下来这样建界面：")
+say('    local W = result:Window{ Title = "MyUI", Size = UDim2.fromOffset(620, 420) }')
+say('    local T = W:Tab{ Name = "Main" }   T:Toggle{ Text = "Enabled" }')
+say("想看完整 demo：loadstring(game:HttpGet(\"https://raw.githubusercontent.com/"
+	.. USER
+	.. "/"
+	.. REPO
+	.. "/"
+	.. BRANCH
+	.. "/example.luau\"))()")
 return result
