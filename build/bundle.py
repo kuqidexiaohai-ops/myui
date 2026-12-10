@@ -1,0 +1,138 @@
+"""
+MyUI 打包器：把 src/ 下的所有 .luau 合成一个可 loadstring 的单文件。
+
+为什么不用 Rojo/Wally：
+  产物只需要「一个字符串」，不需要 Studio 工程结构。
+  自己写 100 行，路径规则完全可控，还能顺手注入版本号和哈希。
+
+用法：
+  python build/bundle.py
+输出：
+  dist/MyUI.luau
+"""
+
+import hashlib
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
+DIST = ROOT / "dist"
+OUT = DIST / "MyUI.luau"
+
+VERSION = "0.1.0"
+
+REQUIRE_RE = re.compile(r"""require\(\s*(["'])([^"']+)\1\s*\)""")
+
+
+def module_key(path: Path) -> str:
+    return path.relative_to(SRC).with_suffix("").as_posix()
+
+
+def resolve(base_key: str, relative: str) -> str:
+    """把 ./X、../X 解析成 src 根下的路径。"""
+    parts = base_key.split("/")[:-1]
+    for segment in relative.split("/"):
+        if segment in ("", "."):
+            continue
+        if segment == "..":
+            if not parts:
+                raise ValueError(f"路径越界: {relative} (from {base_key})")
+            parts.pop()
+        else:
+            parts.append(segment)
+    return "/".join(parts)
+
+
+def main() -> int:
+    files = sorted(SRC.rglob("*.luau"))
+    if not files:
+        print("找不到任何 .luau 文件，请在 MyUI/ 目录下运行")
+        return 1
+
+    key_to_path = {module_key(p): p for p in files}
+    if "init" not in key_to_path:
+        print("缺少 src/init.luau（入口）")
+        return 1
+
+    order = ["init"] + sorted(k for k in key_to_path if k != "init")
+    ids = {key: index + 1 for index, key in enumerate(order)}
+
+    errors: list[str] = []
+    chunks: list[str] = []
+
+    for key in order:
+        source = key_to_path[key].read_text(encoding="utf-8").rstrip("\n")
+        module_id = ids[key]
+
+        def replace(match: re.Match) -> str:
+            raw = match.group(2)
+            if not raw.startswith((".", "/")):
+                errors.append(f"{key}: 只支持相对 require，遇到 {raw!r}")
+                return match.group(0)
+            try:
+                target = resolve(key, raw)
+            except ValueError as exc:
+                errors.append(f"{key}: {exc}")
+                return match.group(0)
+            if target not in ids:
+                errors.append(f"{key}: 找不到模块 {raw!r} → {target!r}")
+                return match.group(0)
+            return f"__require({ids[target]})"
+
+        source = REQUIRE_RE.sub(replace, source)
+        chunks.append(f"__M[{module_id}] = function() --[[ {key} ]]\n{source}\nend")
+
+    if errors:
+        print("打包失败：")
+        for error in errors:
+            print("  -", error)
+        return 1
+
+    header = f"""--!nocheck
+--[[
+    MyUI v{VERSION}  |  A 风格（Iris 工具风）
+    构建时间: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
+    模块数量: {len(order)}
+    由 build/bundle.py 生成，请勿手工修改（改 src/）
+]]
+
+local __M = {{}}
+local __C = {{}}
+
+local function __require(id)
+	local cached = __C[id]
+	if cached ~= nil then
+		return cached
+	end
+	local factory = __M[id]
+	if not factory then
+		error("MyUI: 模块 " .. tostring(id) .. " 不存在", 2)
+	end
+	local value = factory()
+	__C[id] = value
+	return value
+end
+"""
+
+    body = "\n\n".join(chunks)
+    bundle = header + "\n" + body + "\n\nreturn __require(1)\n"
+
+    DIST.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(bundle, encoding="utf-8", newline="\n")
+
+    digest = hashlib.sha256(bundle.encode("utf-8")).hexdigest()[:16]
+    size_kb = OUT.stat().st_size / 1024
+
+    print(f"OK  {OUT.relative_to(ROOT)}")
+    print(f"    模块 {len(order)} 个，{size_kb:.1f} KB，sha256 {digest}")
+    print("    模块顺序：")
+    for key in order:
+        print(f"      [{ids[key]:2d}] {key}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

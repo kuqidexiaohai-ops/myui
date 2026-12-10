@@ -1,0 +1,80 @@
+--!nocheck
+--[[
+    Section · 分组（一个标题 + 一串 Card）
+    用法：
+        local sec = tab:Section("Aimbot")
+        sec:Toggle{ Text = "Enabled" }
+]]
+
+local Creator = require("../Core/Creator")
+local Theme = require("../Theme")
+local Tokens = require("../Tokens")
+
+local Section = {}
+Section.__index = Section
+
+local sectionOrder = 0
+
+function Section.new(tab, title)
+	local self = setmetatable({}, Section)
+	sectionOrder = sectionOrder + 1
+	self.Tab = tab
+
+	self.Frame = Creator.New("Frame", {
+		Name = "Section",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = sectionOrder,
+		Parent = tab.Container,
+	})
+	Creator.List(self.Frame, Tokens.Gap)
+
+	if type(title) == "string" and #title > 0 then
+		Creator.New("TextLabel", {
+			Text = title,
+			FontFace = Creator.Font(),
+			TextSize = Tokens.FontSizeSmall,
+			TextColor3 = Theme.TextMuted,
+			TextTransparency = Theme.TextMutedTransparency,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 18),
+			LayoutOrder = 1,
+			Parent = self.Frame,
+		})
+	end
+
+	self.Body = Creator.New("Frame", {
+		Name = "Body",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+		Parent = self.Frame,
+	})
+	Creator.List(self.Body, Tokens.Gap)
+
+	return self
+end
+
+function Section:Card(config)
+	local Card = require("./Card")
+	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library)
+end
+
+function Section:Toggle(config)
+	local card = self:Card(config)
+	return require("../Elements/Toggle")(card, config)
+end
+
+function Section:Slider(config)
+	local card = self:Card(config)
+	return require("../Elements/Slider")(card, config)
+end
+
+function Section:Button(config)
+	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg)
+end
+
+return Section

@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+
+# 编辑器
+.vscode/
+.idea/
+
+# 临时
+*.log
+*.tmp
+
+# 注意：dist/ 必须提交！
+# 因为 GitHub Raw / jsDelivr 直接读这个文件，不提交就没有可执行链接。

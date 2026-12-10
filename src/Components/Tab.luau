@@ -1,0 +1,118 @@
+--!nocheck
+--[[
+    Tab · 一个标签页
+    由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
+]]
+
+local Creator = require("../Core/Creator")
+local Motion = require("../Core/Motion")
+local Theme = require("../Theme")
+local Tokens = require("../Tokens")
+local Section = require("./Section")
+
+local Tab = {}
+Tab.__index = Tab
+
+function Tab.new(window, config)
+	local self = setmetatable({}, Tab)
+	self.Window = window
+	self.Name = config.Name or "Tab"
+
+	self.Button = Creator.New("TextButton", {
+		Name = self.Name,
+		Text = self.Name,
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSize,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = Theme.TextMutedTransparency,
+		BackgroundColor3 = Theme.Tab,
+		BackgroundTransparency = Theme.TabTransparency,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Size = UDim2.new(0, 0, 1, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Parent = window.TabBar,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 12),
+		}),
+		Creator.New("UISizeConstraint", {
+			MinSize = Vector2.new(64, 0),
+		}),
+	})
+
+	self.Container = Creator.New("Frame", {
+		Name = self.Name .. "Content",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = window.Content,
+	})
+	Creator.List(self.Container, Tokens.Gap)
+
+	window._reg:Connect(self.Button.MouseButton1Click, function()
+		window:SelectTab(self)
+	end)
+
+	window._reg:Connect(self.Button.MouseEnter, function()
+		if window.CurrentTab ~= self then
+			Motion.To(self.Button, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
+		end
+	end)
+
+	window._reg:Connect(self.Button.MouseLeave, function()
+		if window.CurrentTab ~= self then
+			Motion.To(self.Button, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
+		end
+	end)
+
+	self:SetSelected(false)
+	return self
+end
+
+function Tab:SetSelected(selected)
+	if selected then
+		self.Button.TextColor3 = Theme.Text
+		Motion.To(self.Button, {
+			BackgroundColor3 = Theme.TabActive,
+			BackgroundTransparency = Theme.TabActiveTransparency,
+		})
+		self.Container.Visible = true
+	else
+		self.Button.TextColor3 = Theme.TextMuted
+		Motion.To(self.Button, {
+			BackgroundColor3 = Theme.Tab,
+			BackgroundTransparency = Theme.TabTransparency,
+		})
+		self.Container.Visible = false
+	end
+end
+
+-- 分组
+function Tab:Section(title)
+	return Section.new(self, title)
+end
+
+-- 不建分组时的快捷写法（自动用一个无标题分组）
+function Tab:_flat()
+	if not self._flatSection then
+		self._flatSection = Section.new(self, nil)
+	end
+	return self._flatSection
+end
+
+function Tab:Toggle(config)
+	return self:_flat():Toggle(config)
+end
+
+function Tab:Slider(config)
+	return self:_flat():Slider(config)
+end
+
+function Tab:Button(config)
+	return self:_flat():Button(config)
+end
+
+return Tab

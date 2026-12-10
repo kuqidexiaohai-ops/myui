@@ -1,0 +1,155 @@
+--!nocheck
+--[[
+    冒烟测试：在模拟环境里把整个库跑一遍，验证：
+      1. require 图能全部解析（打包器正确性）
+      2. Window / Tab / Section / Card / Toggle / Slider / Button 能构造
+      3. Options 写入、SetValue / GetValue、切 Tab、最小化、销毁
+    由 tests/run_smoke.py 拼装执行，不会在真实 Roblox 里跑。
+]]
+
+local failures = {}
+
+local function check(name, fn)
+	local ok, err = pcall(fn)
+	if ok then
+		print("  PASS  " .. name)
+	else
+		print("  FAIL  " .. name .. "  ->  " .. tostring(err))
+		table.insert(failures, name)
+	end
+end
+
+local Library
+check("加载单文件", function()
+	Library = loadBundle()
+	assert(type(Library) == "table", "返回的不是表")
+	assert(Library.Version, "缺少 Version")
+end)
+
+local Window
+check("创建窗口", function()
+	Window = Library:Window {
+		Title = "Smoke Test",
+		Size = UDim2.fromOffset(620, 420),
+	}
+	assert(type(Window) == "table")
+	assert(#Library.Windows == 1, "窗口未登记")
+end)
+
+local Tab1, Tab2
+check("创建 Tab", function()
+	Tab1 = Window:Tab { Name = "Combat" }
+	Tab2 = Window:Tab { Name = "Visuals" }
+	assert(Window.CurrentTab == Tab1, "第一个 Tab 应自动选中")
+end)
+
+local Section
+check("创建 Section", function()
+	Section = Tab1:Section("Aimbot")
+	assert(type(Section) == "table")
+end)
+
+local Toggle, Slider
+check("创建 Toggle", function()
+	Toggle = Section:Toggle {
+		Name = "a.enabled",
+		Text = "Enabled",
+		Default = false,
+	}
+	assert(Library.Options["a.enabled"] == false, "Options 未写入初始值")
+end)
+
+check("创建 Slider", function()
+	Slider = Section:Slider {
+		Name = "a.fov",
+		Text = "FOV",
+		Min = 0,
+		Max = 360,
+		Default = 90,
+		Rounding = 0,
+	}
+	assert(Library.Options["a.fov"] == 90, "Slider 初值错误: " .. tostring(Library.Options["a.fov"]))
+end)
+
+check("创建小数 Slider", function()
+	local smooth = Section:Slider {
+		Name = "a.smooth",
+		Text = "Smooth",
+		Min = 0,
+		Max = 1,
+		Default = 0.25,
+		Rounding = 2,
+	}
+	assert(math.abs(Library.Options["a.smooth"] - 0.25) < 1e-6, "小数初值错误")
+	smooth:SetValue(0.333)
+	assert(math.abs(Library.Options["a.smooth"] - 0.33) < 1e-6, "Rounding=2 结果错误: " .. tostring(Library.Options["a.smooth"]))
+end)
+
+check("创建 Button", function()
+	local fired = false
+	Section:Button {
+		Text = "Go",
+		Callback = function()
+			fired = true
+		end,
+	}
+	assert(fired == false)
+end)
+
+check("Toggle SetValue / GetValue", function()
+	Toggle:SetValue(true)
+	assert(Toggle:GetValue() == true)
+	assert(Library.Options["a.enabled"] == true, "SetValue 未同步到 Options")
+	Toggle:SetValue(false)
+	assert(Library.Options["a.enabled"] == false)
+end)
+
+check("Slider SetValue 钳制", function()
+	Slider:SetValue(999)
+	assert(Slider:GetValue() == 360, "上限钳制失败: " .. tostring(Slider:GetValue()))
+	Slider:SetValue(-50)
+	assert(Slider:GetValue() == 0, "下限钳制失败: " .. tostring(Slider:GetValue()))
+end)
+
+check("切换 Tab", function()
+	Window:SelectTab(Tab2)
+	assert(Window.CurrentTab == Tab2)
+	Window:SelectTab(Tab2)
+	assert(Window.CurrentTab == Tab2, "重复选择不应出错")
+end)
+
+check("无 Name 的快捷写法", function()
+	local flat = Tab2:Toggle { Text = "Box", Default = true }
+	assert(type(flat) == "table")
+end)
+
+check("最小化 / 聚焦", function()
+	Window:Minimize()
+	assert(Window.Minimized == true)
+	Window:Minimize()
+	assert(Window.Minimized == false)
+	Window:SetFocused(true)
+	assert(Window.Focused == true)
+	Window:SetFocused(true)
+	Window:SetFocused(false)
+end)
+
+check("销毁清理", function()
+	Window:Destroy()
+	assert(#Library.Windows == 0, "销毁后窗口仍在列表里")
+	assert(Window.Destroyed == true)
+end)
+
+check("重复加载（热重载）", function()
+	local second = loadBundle()
+	assert(type(second) == "table")
+	assert(#second.Windows == 0, "热重载后旧窗口未清理")
+end)
+
+print("")
+if #failures == 0 then
+	print("SMOKE OK")
+else
+	print("SMOKE FAIL: " .. table.concat(failures, ", "))
+	error("冒烟测试有 " .. #failures .. " 项失败")
+end

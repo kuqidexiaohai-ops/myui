@@ -1,0 +1,302 @@
+--!nocheck
+--[[
+    Window · 窗口主体
+    结构：
+      ScreenGui
+        └ Root (Frame, 透明)
+            ├ Backdrop   底板（颜色 + 描边）
+            ├ TitleBar   标题栏（可拖动 / 聚焦变蓝 / × 关闭）
+            ├ TabBar     Tab 按钮
+            └ Content    ScrollingFrame（每个 Tab 一个容器）
+]]
+
+local UserInputService = game:GetService("UserInputService")
+
+local Creator = require("../Core/Creator")
+local Env = require("../Core/Env")
+local Motion = require("../Core/Motion")
+local Registry = require("../Core/Registry")
+local Theme = require("../Theme")
+local Tokens = require("../Tokens")
+local Backdrop = require("./Backdrop")
+local Tab = require("./Tab")
+
+local Window = {}
+Window.__index = Window
+
+local function centeredPosition(size, viewport)
+	local x = math.max(0, math.floor((viewport.X - size.X.Offset) / 2))
+	local y = math.max(0, math.floor((viewport.Y - size.Y.Offset) / 2))
+	return UDim2.fromOffset(x, y)
+end
+
+function Window.new(config)
+	local self = setmetatable({}, Window)
+	self._reg = Registry.new()
+	self._tabs = {}
+	self.Library = config.Library
+	self.CurrentTab = nil
+	self.Focused = false
+	self.Minimized = false
+
+	local size = config.Size or UDim2.fromOffset(620, 420)
+	local camera = workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+
+	self.Gui = Creator.New("ScreenGui", {
+		Name = config.Name or "MyUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = config.DisplayOrder or 100,
+	})
+	self.Gui.Parent = Env.Container()
+
+	self.Root = Creator.New("Frame", {
+		Name = "Root",
+		Size = size,
+		Position = config.Position or centeredPosition(size, viewport),
+		BackgroundTransparency = 1,
+		Visible = true,
+		Parent = self.Gui,
+	})
+
+	self.Backdrop = Backdrop({
+		Parent = self.Root,
+		Size = UDim2.fromScale(1, 1),
+	})
+
+	-- ===== 标题栏 =====
+	self.TitleBar = Creator.New("Frame", {
+		Name = "TitleBar",
+		Size = UDim2.new(1, 0, 0, Tokens.TitleHeight),
+		BackgroundColor3 = Theme.TitleBg,
+		BackgroundTransparency = Theme.TitleBgTransparency,
+		BorderSizePixel = 0,
+		Parent = self.Root,
+	})
+	Creator.Corner(self.TitleBar, Tokens.Radius)
+
+	self.Title = Creator.New("TextLabel", {
+		Name = "Title",
+		Text = config.Title or "MyUI",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSize,
+		TextColor3 = Theme.Text,
+		TextTransparency = Theme.TextTransparency,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(Tokens.Padding, 0),
+		Size = UDim2.new(1, -80, 1, 0),
+		Parent = self.TitleBar,
+	})
+
+	self.CloseButton = Creator.New("TextButton", {
+		Name = "Close",
+		Text = "×",
+		FontFace = Creator.Font(),
+		TextSize = 15,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = Theme.TextMutedTransparency,
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(24, Tokens.TitleHeight),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 0),
+		Parent = self.TitleBar,
+	})
+
+	self._reg:Connect(self.CloseButton.MouseEnter, function()
+		Motion.Set(self.CloseButton, { TextColor3 = Theme.Text })
+	end)
+	self._reg:Connect(self.CloseButton.MouseLeave, function()
+		Motion.Set(self.CloseButton, { TextColor3 = Theme.TextMuted })
+	end)
+	self._reg:Connect(self.CloseButton.MouseButton1Click, function()
+		self:Destroy()
+	end)
+
+	-- 标题栏底部分隔线
+	Creator.New("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		Parent = self.TitleBar,
+	})
+
+	-- ===== Tab 栏 =====
+	self.TabBar = Creator.New("Frame", {
+		Name = "TabBar",
+		Size = UDim2.new(1, 0, 0, Tokens.TabHeight),
+		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
+		BackgroundTransparency = 1,
+		Parent = self.Root,
+	})
+	Creator.List(self.TabBar, 0, Enum.FillDirection.Horizontal)
+
+	-- ===== 内容区 =====
+	local contentTop = Tokens.TitleHeight + 1 + Tokens.TabHeight + 1
+	self.Content = Creator.New("ScrollingFrame", {
+		Name = "Content",
+		Size = UDim2.new(1, 0, 1, -contentTop),
+		Position = UDim2.fromOffset(0, contentTop),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = Tokens.Scrollbar,
+		ScrollBarImageColor3 = Theme.Scrollbar,
+		ScrollBarImageTransparency = Theme.ScrollbarTransparency,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Parent = self.Root,
+	})
+	Creator.List(self.Content, Tokens.Gap)
+	Creator.Pad(self.Content, Tokens.Padding)
+
+	-- ===== 聚焦 =====
+	self._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		local position = input.Position
+		local absolute = self.Root.AbsolutePosition
+		local absoluteSize = self.Root.AbsoluteSize
+		local inside = position.X >= absolute.X
+			and position.X <= absolute.X + absoluteSize.X
+			and position.Y >= absolute.Y
+			and position.Y <= absolute.Y + absoluteSize.Y
+		self:SetFocused(inside)
+	end)
+
+	self:_enableDrag()
+	self:_enableMinimizeKey(config.MinimizeKey or Enum.KeyCode.RightControl)
+
+	return self
+end
+
+function Window:SetFocused(focused)
+	if self.Focused == focused then
+		return
+	end
+	self.Focused = focused
+	Motion.To(self.TitleBar, {
+		BackgroundColor3 = focused and Theme.TitleBgActive or Theme.TitleBg,
+		BackgroundTransparency = focused and Theme.TitleBgActiveTransparency or Theme.TitleBgTransparency,
+	})
+end
+
+function Window:_enableDrag()
+	local dragging = false
+	local dragStart = nil
+	local startPosition = nil
+
+	self._reg:Connect(self.TitleBar.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = true
+			dragStart = input.Position
+			startPosition = self.Root.Position
+		end
+	end)
+
+	-- 松手在窗口外也要停：只听 TitleBar 的 InputEnded 会漏
+	self._reg:Connect(UserInputService.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = false
+		end
+	end)
+
+	self._reg:Connect(UserInputService.InputChanged, function(input)
+		if not dragging or not dragStart or not startPosition then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+
+		local delta = input.Position - dragStart
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+		local width = self.Root.AbsoluteSize.X
+
+		-- 允许拖出边界一点，但不能完全拖丢
+		local minX = math.min(-width + 80, viewport.X - width)
+		local maxX = math.max(viewport.X - 80, 0)
+		local x = math.clamp(startPosition.X.Offset + delta.X, minX, maxX)
+		local y = math.clamp(startPosition.Y.Offset + delta.Y, 0, math.max(viewport.Y - Tokens.TitleHeight, 0))
+
+		self.Root.Position = UDim2.fromOffset(x, y)
+	end)
+end
+
+function Window:_enableMinimizeKey(key)
+	if not key then
+		return
+	end
+	self._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.KeyCode ~= key then
+			return
+		end
+		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		self:Minimize()
+	end)
+end
+
+function Window:Tab(config)
+	local tab = Tab.new(self, config or {})
+	self._tabs[#self._tabs + 1] = tab
+	if not self.CurrentTab then
+		self:SelectTab(tab)
+	end
+	return tab
+end
+
+function Window:SelectTab(tab)
+	if self.CurrentTab == tab then
+		return
+	end
+	if self.CurrentTab then
+		self.CurrentTab:SetSelected(false)
+	end
+	self.CurrentTab = tab
+	tab:SetSelected(true)
+end
+
+function Window:Minimize()
+	self.Minimized = not self.Minimized
+	self.Root.Visible = not self.Minimized
+	if self.Minimized and not self._hintShown then
+		self._hintShown = true
+		print("[MyUI] 窗口已隐藏，再按一次最小化键可恢复")
+	end
+	return self.Minimized
+end
+
+function Window:Destroy()
+	self._reg:Destroy()
+	if self.Gui then
+		self.Gui:Destroy()
+	end
+	if self.Library and self.Library.Windows then
+		local index = table.find(self.Library.Windows, self)
+		if index then
+			table.remove(self.Library.Windows, index)
+		end
+	end
+	self.Destroyed = true
+end
+
+return Window
