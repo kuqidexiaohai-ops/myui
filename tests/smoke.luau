@@ -150,6 +150,68 @@ check("多选", function()
 	assert(value.bravo == true and value.charlie == true and value.alpha == nil, "多选 SetValue 错误")
 end)
 
+-- ===== 状态层 =====
+check("State：归一化 / 监听 / 静默", function()
+	local state = Library.State
+	state:Define("test.number", {
+		Default = 1,
+		Normalize = function(value)
+			return math.floor(value)
+		end,
+	})
+	assert(state:Get("test.number") == 1, "默认值错误")
+
+	local seen
+	state:On("test.number", function(value)
+		seen = value
+	end)
+
+	state:Set("test.number", 5.9)
+	assert(state:Get("test.number") == 5, "Normalize 未生效: " .. tostring(state:Get("test.number")))
+	assert(seen == 5, "监听未触发")
+
+	state:Set("test.number", 9, true)
+	assert(state:Get("test.number") == 9)
+	assert(seen == 5, "silent 不应触发监听")
+end)
+
+check("Options 代理读写", function()
+	Library.Options["proxy.test"] = true
+	assert(Library.Options["proxy.test"] == true)
+	Library.Options["proxy.test"] = false
+	assert(Library.Options["proxy.test"] == false)
+end)
+
+-- ===== 存档 =====
+check("存档：保存 / 读取 / 列表 / 删除", function()
+	local save = Library.SaveManager
+	assert(save.HasFilesystem, "测试环境应启用假文件系统")
+	save:SetFolder("MyUI/test")
+
+	local savedValue = Library.Options["a.target"]
+	local ok, err = save:Save("unit")
+	assert(ok, "保存失败: " .. tostring(err))
+
+	local content = readfile("MyUI/test/unit.luau")
+	assert(type(content) == "string" and #content > 0, "文件内容为空")
+	assert(string.find(content, "a.target", 1, true), "存档里没有 a.target")
+	assert(not string.find(content, "__anon_", 1, true), "匿名控件不该被存档")
+
+	local names = save:List()
+	assert(#names == 1 and names[1] == "unit", "列表错误")
+
+	Library.Options["a.target"] = "changed"
+	assert(Library.Options["a.target"] == "changed")
+
+	local ok2, err2 = save:Load("unit")
+	assert(ok2, "读取失败: " .. tostring(err2))
+	assert(Library.Options["a.target"] == savedValue, "未恢复: " .. tostring(Library.Options["a.target"]))
+
+	local ok3 = save:Delete("unit")
+	assert(ok3, "删除失败")
+	assert(#save:List() == 0, "删除后列表不为空")
+end)
+
 check("Toggle SetValue / GetValue", function()
 	Toggle:SetValue(true)
 	assert(Toggle:GetValue() == true)

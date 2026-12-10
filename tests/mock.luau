@@ -215,6 +215,47 @@ end
 
 Instance = { new = newInstance }
 
+-- ===== 假文件系统（给 SaveManager 用）=====
+local mockFiles, mockFolders = {}, {}
+
+function writefile(path, content)
+	mockFiles[path] = tostring(content)
+end
+
+function readfile(path)
+	return mockFiles[path]
+end
+
+function isfile(path)
+	return mockFiles[path] ~= nil
+end
+
+function isfolder(path)
+	return mockFolders[path] == true
+end
+
+function makefolder(path)
+	mockFolders[path] = true
+end
+
+function delfile(path)
+	mockFiles[path] = nil
+end
+
+function listfiles(path)
+	local out = {}
+	local prefix = path .. "/"
+	for filePath in pairs(mockFiles) do
+		if string.sub(filePath, 1, #prefix) == prefix then
+			local rest = string.sub(filePath, #prefix + 1)
+			if not string.find(rest, "/", 1, true) then
+				out[#out + 1] = rest
+			end
+		end
+	end
+	return out
+end
+
 -- ===== 服务 =====
 local TweenService = {
 	Create = function(_, instance, _info, properties)

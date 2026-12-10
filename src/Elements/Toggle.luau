@@ -1,18 +1,18 @@
 --!nocheck
 --[[
     Toggle · 开关
-    30×14 的直角轨道 + 12×12 的方块滑块
-    值会写进 Library.Options[Name]，方便别处直接读
+    值存在 Library.State 里，控件本身只负责画。
 ]]
 
 local Creator = require("../Core/Creator")
 local Motion = require("../Core/Motion")
+local Safe = require("../Core/Safe")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
 return function(card, config)
-	local toggle = { Type = "Toggle", Value = config.Default == true }
-	local onChange = nil
+	local state = card.Library.State
+	local key = config.Name or state:NextKey()
 
 	local track = Creator.New("Frame", {
 		Name = "Track",
@@ -37,9 +37,13 @@ return function(card, config)
 	})
 	Creator.Corner(knob, Tokens.Radius)
 
-	local function render(animate)
+	local toggle = { Type = "Toggle", Value = false }
+
+	local function render(value, animate)
+		toggle.Value = value
+
 		local trackProps
-		if toggle.Value then
+		if value then
 			trackProps = {
 				BackgroundColor3 = Theme.Accent,
 				BackgroundTransparency = Theme.AccentTransparency,
@@ -52,8 +56,8 @@ return function(card, config)
 		end
 
 		local knobProps = {
-			Position = UDim2.fromOffset(toggle.Value and 17 or 1, 1),
-			BackgroundTransparency = toggle.Value and 0 or 0.4,
+			Position = UDim2.fromOffset(value and 17 or 1, 1),
+			BackgroundTransparency = value and 0 or 0.4,
 		}
 
 		if animate then
@@ -64,50 +68,47 @@ return function(card, config)
 			Motion.Set(knob, knobProps)
 		end
 
-		Motion.Set(stroke, { Color = toggle.Value and Theme.Accent or Theme.Border })
+		Motion.Set(stroke, { Color = value and Theme.Accent or Theme.Border })
 	end
 
-	local function setValue(value, silent)
-		toggle.Value = value == true
-		render(true)
-
-		if config.Name and card.Library then
-			card.Library.Options[config.Name] = toggle.Value
-		end
-
-		if not silent then
+	state:Define(key, {
+		Default = config.Default == true,
+		Save = config.Name ~= nil,
+		Normalize = function(value)
+			return value == true
+		end,
+		Setter = function(value)
+			render(value, true)
+		end,
+		Action = function(value)
 			if type(config.Callback) == "function" then
-				config.Callback(toggle.Value)
+				Safe.Call(config.Callback, value)
 			end
-			if onChange then
-				onChange(toggle.Value)
-			end
-		end
-	end
+		end,
+	})
 
 	card.Registry:Connect(card.Frame.MouseButton1Click, function()
-		setValue(not toggle.Value, false)
+		state:Set(key, not state:Get(key))
 	end)
 
 	function toggle:SetValue(value)
-		setValue(value, true)
+		state:Set(key, value, true)
 	end
 
 	function toggle:GetValue()
-		return toggle.Value
+		return state:Get(key)
 	end
 
 	function toggle:OnChanged(callback)
-		onChange = callback
+		return state:On(key, callback)
+	end
+
+	function toggle:GetKey()
+		return key
 	end
 
 	function toggle:Destroy()
 		card.Frame:Destroy()
-	end
-
-	render(false)
-	if config.Name and card.Library then
-		card.Library.Options[config.Name] = toggle.Value
 	end
 
 	return toggle

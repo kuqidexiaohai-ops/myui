@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.2.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-10 09:13 UTC
-    模块数量: 17
+    MyUI v0.3.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-10 09:20 UTC
+    模块数量: 21
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -27,21 +27,52 @@ __M[1] = function() --[[ init ]]
 --!nocheck
 --[[
     MyUI · 入口
-    A 风格（Iris 工具风）UI 库 / v0.1
+    A 风格（Iris 工具风）UI 库
+
+    组成：
+      State        所有控件的值都在这儿（存档 / 联动 / 反向驱动的基础）
+      Options      兼容层：Library.Options[name] 读写等同于 State 读写
+      SaveManager  配置存档（writefile）
+      SaveCallback 用户回调统一保护（出错不会炸 UI）
+
     用法见 example.luau
 ]]
 
-local Theme = __require(15)
-local Tokens = __require(16)
-local Window = __require(6)
+local Theme = __require(19)
+local Tokens = __require(20)
+local State = __require(14)
+local Safe = __require(12)
+local Window = __require(7)
+local SaveManager = __require(2)
+local Version = __require(21)
+
+local state = State.new()
 
 local Library = {
-	Version = __require(17),
+	Version = Version,
 	Theme = Theme,
 	Tokens = Tokens,
-	Options = {},
+	State = state,
 	Windows = {},
 }
+
+-- 兼容层：老的 Library.Options[name] 写法继续能用
+Library.Options = setmetatable({}, {
+	__index = function(_, key)
+		return state:Get(key)
+	end,
+	__newindex = function(_, key, value)
+		state:Set(key, value)
+	end,
+	__iter = function()
+		local snapshot = state:Snapshot()
+		return next, snapshot, nil
+	end,
+})
+
+function Library:SafeCallback(callback, ...)
+	return Safe.Call(callback, ...)
+end
 
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
 -- 注意：某些环境（如 luau CLI / 部分执行器）的 _G 是只读表，必须 pcall + getgenv 兜底
@@ -81,13 +112,304 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Windows)
-	table.clear(self.Options)
+	state:Clear()
 end
+
+Library.SaveManager = SaveManager.new(Library)
 
 return Library
 end
 
-__M[2] = function() --[[ Components/Backdrop ]]
+__M[2] = function() --[[ Addons/SaveManager ]]
+--!nocheck
+--[[
+    SaveManager · 配置持久化
+    依赖执行器的 writefile / readfile / isfile / makefolder / listfiles / delfile
+    Potassium 已验证全部可用；没有文件系统时会给出明确提示而不是静默失败。
+
+    用法：
+        Library.SaveManager:SetFolder("MyUI/configs")
+        Library.SaveManager:Save("pvp")
+        Library.SaveManager:Load("pvp")
+        Library.SaveManager:BuildSection(tab)      -- 生成一整套配置 UI
+        Library.SaveManager:LoadAutoload()
+]]
+
+local Env = __require(9)
+local Serializer = __require(13)
+local Creator = __require(8)
+local Theme = __require(19)
+local Tokens = __require(20)
+
+local SaveManager = {}
+SaveManager.__index = SaveManager
+
+function SaveManager.new(library)
+	local self = setmetatable({}, SaveManager)
+
+	self.Library = library
+	self.Folder = "MyUI/configs"
+	self.Extension = ".luau"
+	self.ExtensionLength = 5
+	self.Ignored = {}
+
+	self.WriteFile = Env.Global("writefile")
+	self.ReadFile = Env.Global("readfile")
+	self.IsFile = Env.Global("isfile")
+	self.IsFolder = Env.Global("isfolder")
+	self.MakeFolder = Env.Global("makefolder")
+	self.ListFiles = Env.Global("listfiles")
+	self.DeleteFile = Env.Global("delfile")
+
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+
+	return self
+end
+
+function SaveManager:SetFolder(folder)
+	if type(folder) == "string" and folder ~= "" then
+		self.Folder = folder
+	end
+	return self
+end
+
+function SaveManager:Ignore(name)
+	self.Ignored[name] = true
+	return self
+end
+
+function SaveManager:GetPath(name)
+	return self.Folder .. "/" .. name .. self.Extension
+end
+
+function SaveManager:EnsureFolder()
+	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
+		return
+	end
+	local path = ""
+	for _, part in ipairs(string.split(self.Folder, "/")) do
+		if part ~= "" then
+			path = (path == "") and part or (path .. "/" .. part)
+			local exists = false
+			if type(self.IsFolder) == "function" then
+				local ok, result = pcall(self.IsFolder, path)
+				exists = ok and result == true
+			end
+			if not exists then
+				pcall(self.MakeFolder, path)
+			end
+		end
+	end
+end
+
+function SaveManager:Save(name)
+	if not self.HasFilesystem then
+		return false, "执行器没有 writefile，无法保存"
+	end
+	if type(name) ~= "string" or name == "" then
+		return false, "配置名不能为空"
+	end
+
+	self:EnsureFolder()
+
+	local values = self.Library.State:Snapshot()
+	for key in pairs(self.Ignored) do
+		values[key] = nil
+	end
+
+	local payload = {
+		version = self.Library.Version,
+		saved = os.time(),
+		values = values,
+	}
+
+	local encoded, encodeError = Serializer.Encode(payload)
+	if not encoded then
+		return false, "序列化失败: " .. tostring(encodeError)
+	end
+
+	local ok, err = pcall(self.WriteFile, self:GetPath(name), encoded)
+	if not ok then
+		return false, "写入失败: " .. tostring(err)
+	end
+
+	return true
+end
+
+function SaveManager:Load(name)
+	if not self.HasFilesystem then
+		return false, "执行器没有 readfile，无法读取"
+	end
+	if type(name) ~= "string" or name == "" then
+		return false, "配置名不能为空"
+	end
+
+	local path = self:GetPath(name)
+	if type(self.IsFile) == "function" then
+		local existsOk, exists = pcall(self.IsFile, path)
+		if existsOk and not exists then
+			return false, "配置不存在: " .. name
+		end
+	end
+
+	local readOk, content = pcall(self.ReadFile, path)
+	if not readOk or type(content) ~= "string" then
+		return false, "读取失败: " .. tostring(content)
+	end
+
+	local data, decodeError = Serializer.Decode(content)
+	if not data or type(data) ~= "table" or type(data.values) ~= "table" then
+		return false, "文件格式不正确: " .. tostring(decodeError)
+	end
+
+	self.Library.State:Restore(data.values)
+	return true
+end
+
+function SaveManager:Delete(name)
+	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
+		return false, "执行器没有 delfile，无法删除"
+	end
+	local ok, err = pcall(self.DeleteFile, self:GetPath(name))
+	if not ok then
+		return false, "删除失败: " .. tostring(err)
+	end
+	return true
+end
+
+function SaveManager:List()
+	local out = {}
+	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
+		return out
+	end
+
+	local ok, files = pcall(self.ListFiles, self.Folder)
+	if not ok or type(files) ~= "table" then
+		return out
+	end
+
+	for _, entry in ipairs(files) do
+		local name = tostring(entry)
+		local slash = string.find(name, "/", 1, true)
+		if slash then
+			name = string.sub(name, slash + 1)
+		end
+		if #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
+			out[#out + 1] = string.sub(name, 1, #name - self.ExtensionLength)
+		end
+	end
+
+	table.sort(out)
+	return out
+end
+
+function SaveManager:SetAutoload(name)
+	if not self.HasFilesystem then
+		return false
+	end
+	self:EnsureFolder()
+	pcall(self.WriteFile, self.Folder .. "/_autoload.txt", tostring(name or ""))
+	return true
+end
+
+function SaveManager:LoadAutoload()
+	if not self.HasFilesystem then
+		return false, "没有文件系统"
+	end
+	local path = self.Folder .. "/_autoload.txt"
+	if type(self.IsFile) == "function" then
+		local existsOk, exists = pcall(self.IsFile, path)
+		if not existsOk or not exists then
+			return false, "没有设置自动加载"
+		end
+	end
+	local ok, name = pcall(self.ReadFile, path)
+	if not ok or type(name) ~= "string" or name == "" then
+		return false, "自动加载配置无效"
+	end
+	return self:Load(name)
+end
+
+-- 生成一整套配置管理 UI（放到任意 Tab 里）
+function SaveManager:BuildSection(tab)
+	local section = tab:Section("Configs")
+
+	local nameCard = section:Card({ Text = "配置名" })
+	local box = Creator.New("TextBox", {
+		Size = UDim2.fromOffset(160, 22),
+		BackgroundColor3 = Theme.AccentDim,
+		BackgroundTransparency = Theme.AccentDimTransparency,
+		BorderSizePixel = 0,
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.Text,
+		ClearTextOnFocus = false,
+		PlaceholderText = "default",
+		PlaceholderColor3 = Theme.TextMuted,
+		Text = "default",
+		Parent = nameCard.Slot,
+	})
+	Creator.Stroke(box, Theme.Border, Theme.BorderTransparency)
+
+	local list = section:Dropdown { Text = "已有配置", Values = {} }
+
+	local function refresh()
+		local names = self:List()
+		list:SetValues(names)
+		if #names > 0 and list:GetValue() == nil then
+			list:SetValue(names[1])
+		end
+	end
+
+	local function currentName()
+		return list:GetValue() or box.Text
+	end
+
+	section:Button {
+		Text = "保存",
+		Callback = function()
+			local ok, err = self:Save(box.Text)
+			print(ok and ("[MyUI] 已保存: " .. box.Text) or ("[MyUI] 保存失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	section:Button {
+		Text = "读取",
+		Callback = function()
+			local name = currentName()
+			local ok, err = self:Load(name)
+			print(ok and ("[MyUI] 已读取: " .. tostring(name)) or ("[MyUI] 读取失败: " .. tostring(err)))
+		end,
+	}
+
+	section:Button {
+		Text = "删除",
+		Callback = function()
+			local name = currentName()
+			local ok, err = self:Delete(name)
+			print(ok and ("[MyUI] 已删除: " .. tostring(name)) or ("[MyUI] 删除失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	section:Button {
+		Text = "设为自动加载",
+		Callback = function()
+			local name = currentName()
+			self:SetAutoload(name)
+			print("[MyUI] 下次启动自动加载: " .. tostring(name))
+		end,
+	}
+
+	refresh()
+	return section
+end
+
+return SaveManager
+end
+
+__M[3] = function() --[[ Components/Backdrop ]]
 --!nocheck
 --[[
     Backdrop · 窗口底板（A 风格：纯色 + 1px 描边 + 直角）
@@ -95,9 +417,9 @@ __M[2] = function() --[[ Components/Backdrop ]]
     想加渐变/阴影：在这个函数里加子节点即可，其它代码不用改。
 ]]
 
-local Creator = __require(7)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 return function(config)
 	local frame = Creator.New("Frame", {
@@ -118,7 +440,7 @@ return function(config)
 end
 end
 
-__M[3] = function() --[[ Components/Card ]]
+__M[4] = function() --[[ Components/Card ]]
 --!nocheck
 --[[
     Card · 一行设置的壳
@@ -128,10 +450,10 @@ __M[3] = function() --[[ Components/Card ]]
     所有控件（Toggle/Slider/…）都是往 card.Slot 里塞东西。
 ]]
 
-local Creator = __require(7)
-local Motion = __require(9)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Motion = __require(10)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 return function(parent, config, registry, library, window)
 	local card = Creator.New("TextButton", {
@@ -203,7 +525,7 @@ return function(parent, config, registry, library, window)
 end
 end
 
-__M[4] = function() --[[ Components/Section ]]
+__M[5] = function() --[[ Components/Section ]]
 --!nocheck
 --[[
     Section · 分组（一个标题 + 一串 Card）
@@ -212,9 +534,9 @@ __M[4] = function() --[[ Components/Section ]]
         sec:Toggle{ Text = "Enabled" }
 ]]
 
-local Creator = __require(7)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 local Section = {}
 Section.__index = Section
@@ -265,44 +587,44 @@ function Section.new(tab, title)
 end
 
 function Section:Card(config)
-	local Card = __require(3)
+	local Card = __require(4)
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
 end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	return __require(14)(card, config)
+	return __require(18)(card, config)
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	return __require(13)(card, config)
+	return __require(17)(card, config)
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	return __require(12)(card, config)
+	return __require(16)(card, config)
 end
 
 function Section:Button(config)
-	return __require(11)(self.Body, config, self.Tab.Window._reg)
+	return __require(15)(self.Body, config, self.Tab.Window._reg)
 end
 
 return Section
 end
 
-__M[5] = function() --[[ Components/Tab ]]
+__M[6] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
     Tab · 一个标签页
     由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
 ]]
 
-local Creator = __require(7)
-local Motion = __require(9)
-local Theme = __require(15)
-local Tokens = __require(16)
-local Section = __require(4)
+local Creator = __require(8)
+local Motion = __require(10)
+local Theme = __require(19)
+local Tokens = __require(20)
+local Section = __require(5)
 
 local Tab = {}
 Tab.__index = Tab
@@ -416,7 +738,7 @@ end
 return Tab
 end
 
-__M[6] = function() --[[ Components/Window ]]
+__M[7] = function() --[[ Components/Window ]]
 --!nocheck
 --[[
     Window · 窗口主体
@@ -431,14 +753,14 @@ __M[6] = function() --[[ Components/Window ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(7)
-local Env = __require(8)
-local Motion = __require(9)
-local Registry = __require(10)
-local Theme = __require(15)
-local Tokens = __require(16)
-local Backdrop = __require(2)
-local Tab = __require(5)
+local Creator = __require(8)
+local Env = __require(9)
+local Motion = __require(10)
+local Registry = __require(11)
+local Theme = __require(19)
+local Tokens = __require(20)
+local Backdrop = __require(3)
+local Tab = __require(6)
 
 local Window = {}
 Window.__index = Window
@@ -738,7 +1060,7 @@ end
 return Window
 end
 
-__M[7] = function() --[[ Core/Creator ]]
+__M[8] = function() --[[ Core/Creator ]]
 --!nocheck
 --[[
     Creator · 实例工厂
@@ -746,7 +1068,7 @@ __M[7] = function() --[[ Core/Creator ]]
     颜色在创建时就定好，不做全局重刷（那一套是它卡顿的根源）。
 ]]
 
-local Tokens = __require(16)
+local Tokens = __require(20)
 
 local Creator = {}
 
@@ -829,8 +1151,8 @@ end
 function Creator.Separator(parent)
 	return Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = __require(15).Separator,
-		BackgroundTransparency = __require(15).SeparatorTransparency,
+		BackgroundColor3 = __require(19).Separator,
+		BackgroundTransparency = __require(19).SeparatorTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -839,7 +1161,7 @@ end
 return Creator
 end
 
-__M[8] = function() --[[ Core/Env ]]
+__M[9] = function() --[[ Core/Env ]]
 --!nocheck
 --[[
     Env · 执行器能力探测（整个库里唯一允许出现 gethui 的地方）
@@ -896,7 +1218,7 @@ end
 return Env
 end
 
-__M[9] = function() --[[ Core/Motion ]]
+__M[10] = function() --[[ Core/Motion ]]
 --!nocheck
 --[[
     Motion · 动效（v0.1 先用 TweenService，够用且零依赖）
@@ -905,7 +1227,7 @@ __M[9] = function() --[[ Core/Motion ]]
 ]]
 
 local TweenService = game:GetService("TweenService")
-local Tokens = __require(16)
+local Tokens = __require(20)
 
 local Motion = {}
 
@@ -930,7 +1252,7 @@ end
 return Motion
 end
 
-__M[10] = function() --[[ Core/Registry ]]
+__M[11] = function() --[[ Core/Registry ]]
 --!nocheck
 --[[
     Registry · 生命周期登记表
@@ -983,17 +1305,351 @@ end
 return Registry
 end
 
-__M[11] = function() --[[ Elements/Button ]]
+__M[12] = function() --[[ Core/Safe ]]
+--!nocheck
+--[[
+    Safe · 回调保护
+    用户写的 Callback 报错时，不要让整个 UI 崩掉，也不要让错误悄悄消失：
+    统一打一条带 traceback 的警告，并记录到 Safe.LastError。
+]]
+
+local Safe = {}
+
+Safe.LastError = nil
+
+function Safe.Call(callback, ...)
+	if type(callback) ~= "function" then
+		return false
+	end
+
+	local ok, result = xpcall(callback, function(err)
+		return debug.traceback(tostring(err), 2)
+	end, ...)
+
+	if not ok then
+		Safe.LastError = tostring(result)
+		warn("[MyUI] 回调报错：\n" .. tostring(result))
+	end
+
+	return ok, result
+end
+
+return Safe
+end
+
+__M[13] = function() --[[ Core/Serializer ]]
+--!nocheck
+--[[
+    Serializer · 把存档表变成 Lua 字面量，再还原
+
+    为什么不用 JSON：
+      多选下拉的键可能是任意值，JSON 只能字符串键；Lua 字面量能原样往返。
+
+    支持：boolean / number / string / table（含混合键）
+    不支持：Instance / EnumItem / Color3（这些交给控件自己序列化成字符串再存）
+]]
+
+local Serializer = {}
+
+local function encodeValue(value, depth)
+	local kind = typeof(value)
+
+	if kind == "string" then
+		return string.format("%q", value)
+	end
+
+	if kind == "number" then
+		if value ~= value or value == math.huge or value == -math.huge then
+			return nil, "无效数字"
+		end
+		return tostring(value)
+	end
+
+	if kind == "boolean" then
+		return tostring(value)
+	end
+
+	if kind == "table" then
+		depth = depth or 0
+		if depth > 8 then
+			return nil, "嵌套过深"
+		end
+		local parts = {}
+		for key, item in pairs(value) do
+			local encodedKey, keyError = encodeValue(key, depth + 1)
+			if not encodedKey then
+				return nil, "键: " .. tostring(keyError)
+			end
+			local encodedItem, itemError = encodeValue(item, depth + 1)
+			if not encodedItem then
+				return nil, "值: " .. tostring(itemError)
+			end
+			parts[#parts + 1] = "[" .. encodedKey .. "]=" .. encodedItem
+		end
+		return "{" .. table.concat(parts, ",") .. "}"
+	end
+
+	return nil, "不支持的类型: " .. tostring(kind)
+end
+
+function Serializer.Encode(value)
+	local encoded, err = encodeValue(value, 0)
+	if not encoded then
+		return nil, err
+	end
+	return "return " .. encoded
+end
+
+function Serializer.Decode(text)
+	if type(text) ~= "string" or text == "" then
+		return nil, "内容为空"
+	end
+
+	local chunk, compileError = loadstring(text)
+	if not chunk then
+		return nil, "解析失败: " .. tostring(compileError)
+	end
+
+	local ok, result = pcall(chunk)
+	if not ok then
+		return nil, "执行失败: " .. tostring(result)
+	end
+
+	return result
+end
+
+return Serializer
+end
+
+__M[14] = function() --[[ Core/State ]]
+--!nocheck
+--[[
+    State · 状态层（框架的最后一根梁）
+
+    解决的问题：
+      以前每个控件自己往 Library.Options 写值，控件之间没有统一入口，
+      存档 / 联动 / 反向驱动 都得遍历控件。现在所有值都在这里。
+
+    三条通道：
+      控件 → State ：用户点击时 state:Set(key, value)        （会触发 Callback）
+      程序 → State ：element:SetValue(v) = state:Set(key, v, true)（静默，只刷界面）
+      存档 → State ：state:Restore(table)                    （静默恢复）
+
+    每个键可以带：
+      Default    初值
+      Normalize  存进 State 之前先做归一化（钳制/取整/复制表）
+      Setter     数值变化时刷新界面（由控件注册）
+      Action     用户交互时触发（= 用户写的 Callback）
+      Save       是否参与存档（匿名控件设 false）
+]]
+
+local Safe = __require(12)
+
+local State = {}
+State.__index = State
+
+local anonymousCounter = 0
+
+local function copy(value, seen)
+	if type(value) ~= "table" then
+		return value
+	end
+	seen = seen or {}
+	if seen[value] then
+		return seen[value]
+	end
+	local out = {}
+	seen[value] = out
+	for key, item in pairs(value) do
+		out[copy(key, seen)] = copy(item, seen)
+	end
+	return out
+end
+
+State.Copy = copy
+
+function State.new()
+	return setmetatable({
+		_defs = {},
+		_values = {},
+		_listeners = {},
+		_anyListeners = {},
+		_defined = {},
+		_order = {},
+		_orderCount = 0,
+	}, State)
+end
+
+-- 给没有 Name 的控件一个内部键（不参与存档）
+function State:NextKey()
+	anonymousCounter = anonymousCounter + 1
+	return "__anon_" .. anonymousCounter
+end
+
+function State:Define(name, config)
+	config = config or {}
+
+	local def = {
+		Default = config.Default,
+		Normalize = config.Normalize,
+		Setter = config.Setter,
+		Action = config.Action,
+		Save = config.Save ~= false,
+	}
+	self._defs[name] = def
+
+	if not self._defined[name] then
+		self._defined[name] = true
+		self._orderCount = self._orderCount + 1
+		self._order[self._orderCount] = name
+	end
+
+	-- 如果存档先于控件恢复，这里保留恢复的值
+	if self._values[name] == nil and def.Default ~= nil then
+		local value = def.Default
+		if def.Normalize then
+			value = def.Normalize(value)
+		end
+		self._values[name] = value
+	end
+
+	if def.Setter then
+		Safe.Call(def.Setter, self._values[name], self._values[name])
+	end
+
+	return self._values[name]
+end
+
+function State:Exists(name)
+	return self._defined[name] == true
+end
+
+function State:Get(name)
+	return self._values[name]
+end
+
+function State:Set(name, value, silent)
+	local def = self._defs[name]
+	if def and def.Normalize then
+		value = def.Normalize(value)
+	end
+
+	local old = self._values[name]
+	self._values[name] = value
+
+	if def and def.Setter then
+		Safe.Call(def.Setter, value, old)
+	end
+
+	if silent then
+		return value
+	end
+
+	if def and def.Action then
+		Safe.Call(def.Action, value, old)
+	end
+
+	local listeners = self._listeners[name]
+	if listeners then
+		for index = #listeners, 1, -1 do
+			local listener = listeners[index]
+			if listener then
+				Safe.Call(listener, value, old)
+			end
+		end
+	end
+
+	for _, listener in ipairs(self._anyListeners) do
+		Safe.Call(listener, name, value, old)
+	end
+
+	return value
+end
+
+-- 返回一个取消订阅的函数
+function State:On(name, callback)
+	local listeners = self._listeners[name]
+	if not listeners then
+		listeners = {}
+		self._listeners[name] = listeners
+	end
+	table.insert(listeners, callback)
+
+	return function()
+		local index = table.find(listeners, callback)
+		if index then
+			table.remove(listeners, index)
+		end
+	end
+end
+
+function State:OnAny(callback)
+	table.insert(self._anyListeners, callback)
+	return function()
+		local index = table.find(self._anyListeners, callback)
+		if index then
+			table.remove(self._anyListeners, index)
+		end
+	end
+end
+
+-- 存档用：只导出 Save ~= false 的键，且做深拷贝（多选表不会被外部改动）
+function State:Snapshot()
+	local out = {}
+	for name, def in pairs(self._defs) do
+		if def.Save ~= false and self._values[name] ~= nil then
+			out[name] = copy(self._values[name])
+		end
+	end
+	return out
+end
+
+-- 读档用：静默恢复，控件自动刷新，不触发 Callback
+function State:Restore(values)
+	if type(values) ~= "table" then
+		return
+	end
+	for name, value in pairs(values) do
+		self:Set(name, value, true)
+	end
+end
+
+function State:Names()
+	local out = {}
+	for _, name in ipairs(self._order) do
+		local def = self._defs[name]
+		if def and def.Save ~= false then
+			out[#out + 1] = name
+		end
+	end
+	return out
+end
+
+function State:Clear()
+	table.clear(self._defs)
+	table.clear(self._values)
+	table.clear(self._listeners)
+	table.clear(self._anyListeners)
+	table.clear(self._defined)
+	table.clear(self._order)
+	self._orderCount = 0
+end
+
+return State
+end
+
+__M[15] = function() --[[ Elements/Button ]]
 --!nocheck
 --[[
     Button · 按钮（整行）
     和 Card 不同：它自己就是一行，文字居中。
 ]]
 
-local Creator = __require(7)
-local Motion = __require(9)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Motion = __require(10)
+local Safe = __require(12)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 return function(parent, config, registry)
 	local button = { Type = "Button" }
@@ -1032,7 +1688,7 @@ return function(parent, config, registry)
 		end)
 		registry:Connect(frame.MouseButton1Click, function()
 			if type(config.Callback) == "function" then
-				config.Callback()
+				Safe.Call(config.Callback)
 			end
 		end)
 	end
@@ -1045,23 +1701,27 @@ return function(parent, config, registry)
 end
 end
 
-__M[12] = function() --[[ Elements/Dropdown ]]
+__M[16] = function() --[[ Elements/Dropdown ]]
 --!nocheck
 --[[
     Dropdown · 下拉框（虚拟列表 + 搜索 + 单选/多选）
 
-    为什么它值得单独写：
-      1. 面板挂在 Window.Overlay 上，不在 ScrollingFrame 里，所以不会被裁剪；
-      2. 1000 个选项只创建 12 个行实例（滚动时复用），手机也不卡；
-      3. 搜索用纯文本匹配（string.find 的 plain 模式），输入 % ( [ 不会崩。
+    值统一存在 Library.State：
+      用户点选 → state:Set(key, value)        → 触发 Callback
+      程序设定 → dropdown:SetValue(v)          → 静默刷新
+      读档     → state:Restore(...)            → 静默刷新
+
+    面板挂在 Window.Overlay 上（不在 ScrollingFrame 里），所以不会被裁剪；
+    1000 项只创建十几个行实例，滚动时复用。
 ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(7)
-local Motion = __require(9)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Motion = __require(10)
+local Safe = __require(12)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 local ROW_HEIGHT = 26
 local MAX_PANEL_HEIGHT = 260
@@ -1072,6 +1732,8 @@ return function(card, config)
 	local window = card.Window
 	local registry = card.Registry
 	local library = card.Library
+	local state = library.State
+	local key = config.Name or state:NextKey()
 
 	local multi = config.Multi == true
 	local searchable = config.Searchable == true
@@ -1092,44 +1754,22 @@ return function(card, config)
 
 	-- ===== 数据 =====
 	local items = {}
-	do
-		local values = config.Values or {}
-		if #values > 0 then
-			for index = 1, #values do
-				items[index] = { value = values[index], text = displayer(values[index]) }
+	local function rebuildItems(values)
+		items = {}
+		local list = values or {}
+		if #list > 0 then
+			for index = 1, #list do
+				items[index] = { value = list[index], text = displayer(list[index]) }
 			end
 		else
-			for _, value in pairs(values) do
+			for _, value in pairs(list) do
 				items[#items + 1] = { value = value, text = displayer(value) }
 			end
 		end
 	end
+	rebuildItems(config.Values)
 
-	local selected
-	if multi then
-		selected = {}
-		local defaults = config.Default
-		if type(defaults) == "table" then
-			for key, value in pairs(defaults) do
-				if type(key) == "number" then
-					selected[value] = true -- 数组写法 { "a", "b" }
-				elseif value then
-					selected[key] = true -- 映射写法 { a = true }
-				end
-			end
-		end
-	else
-		selected = config.Default
-	end
-
-	local function isSelected(value)
-		if multi then
-			return selected[value] == true
-		end
-		return selected == value
-	end
-
-	-- ===== 触发器（右侧那个显示当前值的小框）=====
+	-- ===== 触发器 =====
 	local trigger = Creator.New("TextButton", {
 		Name = "Trigger",
 		Size = UDim2.fromOffset(160, 22),
@@ -1174,8 +1814,8 @@ return function(card, config)
 		Parent = trigger,
 	})
 
-	-- ===== 面板（第一次打开时才创建）=====
-	local panel, panelStroke
+	-- ===== 面板 =====
+	local panel
 	local searchBox, scroll, canvas
 	local rows = {}
 	local filtered = {}
@@ -1190,6 +1830,18 @@ return function(card, config)
 		Multi = multi,
 		Rows = rows,
 	}
+
+	local function currentValue()
+		return state:Get(key)
+	end
+
+	local function isSelected(value)
+		local current = currentValue()
+		if multi then
+			return type(current) == "table" and current[value] == true
+		end
+		return current == value
+	end
 
 	-- ===== 过滤 =====
 	local function refilter()
@@ -1209,8 +1861,48 @@ return function(card, config)
 		end
 	end
 
-	-- ===== 行渲染（只画可见的那十几行）=====
+	-- ===== 显示 =====
+	local function updateDisplay(value)
+		if multi then
+			local names = {}
+			local count = 0
+			for index = 1, #items do
+				if type(value) == "table" and value[items[index].value] then
+					count = count + 1
+					if count <= 2 then
+						names[#names + 1] = items[index].text
+					end
+				end
+			end
+			if count == 0 then
+				triggerLabel.Text = "--"
+			elseif count <= 2 then
+				triggerLabel.Text = table.concat(names, ", ")
+			else
+				triggerLabel.Text = count .. " selected"
+			end
+			return
+		end
+
+		if value == nil then
+			triggerLabel.Text = "--"
+			return
+		end
+		for index = 1, #items do
+			if items[index].value == value then
+				triggerLabel.Text = items[index].text
+				return
+			end
+		end
+		triggerLabel.Text = displayer(value)
+	end
+
+	-- ===== 行渲染 =====
 	local function paintRows()
+		if not rows then
+			return
+		end
+
 		for index = 1, #rows do
 			rows[index].Frame.Visible = false
 			rows[index].Item = nil
@@ -1248,7 +1940,6 @@ return function(card, config)
 		scroll.CanvasSize = UDim2.fromOffset(0, height)
 	end
 
-	-- ===== 面板几何 =====
 	local function updateGeometry()
 		if not panel then
 			return
@@ -1270,7 +1961,6 @@ return function(card, config)
 		local x = math.clamp(triggerPosition.X - rootPosition.X, 0, math.max(rootSize.X - width, 0))
 		local y = (triggerPosition.Y - rootPosition.Y) + triggerSize.Y + 2
 
-		-- 下面放不下就翻到上面
 		if y + height > rootSize.Y - 4 then
 			y = (triggerPosition.Y - rootPosition.Y) - height - 2
 		end
@@ -1286,86 +1976,29 @@ return function(card, config)
 		updateCanvas()
 	end
 
-	-- ===== 选中逻辑 =====
-	local function syncOption()
-		if config.Name and library then
-			if multi then
-				library.Options[config.Name] = selected
-			else
-				library.Options[config.Name] = selected
-			end
-		end
-	end
-
-	local function fireChanged()
-		if type(config.Callback) == "function" then
-			if multi then
-				config.Callback(selected)
-			else
-				config.Callback(selected)
-			end
-		end
-		if dropdown.Changed then
-			if multi then
-				dropdown.Changed(selected)
-			else
-				dropdown.Changed(selected)
-			end
-		end
-	end
-
-	local function updateDisplay()
+	local function selectValue(value)
 		if multi then
-			local names = {}
-			local count = 0
-			for index = 1, #items do
-				if selected[items[index].value] then
-					count = count + 1
-					if count <= 2 then
-						names[#names + 1] = items[index].text
+			local current = currentValue()
+			local nextSet = {}
+			if type(current) == "table" then
+				for item, flag in pairs(current) do
+					if flag then
+						nextSet[item] = true
 					end
 				end
 			end
-			if count == 0 then
-				triggerLabel.Text = "--"
-			elseif count <= 2 then
-				triggerLabel.Text = table.concat(names, ", ")
-			else
-				triggerLabel.Text = count .. " selected"
-			end
+			nextSet[value] = (not nextSet[value]) or nil
+			state:Set(key, nextSet)
 			return
 		end
 
-		if selected == nil then
-			triggerLabel.Text = "--"
-			return
-		end
-		for index = 1, #items do
-			if items[index].value == selected then
-				triggerLabel.Text = items[index].text
-				return
-			end
-		end
-		triggerLabel.Text = displayer(selected)
-	end
-
-	local function selectValue(value)
-		if multi then
-			selected[value] = (not selected[value]) or nil
+		if currentValue() == value and config.AllowNull then
+			state:Set(key, nil)
 		else
-			if selected == value and config.AllowNull then
-				selected = nil
-			else
-				selected = value
-			end
+			state:Set(key, value)
 		end
 
-		updateDisplay()
-		paintRows()
-		syncOption()
-		fireChanged()
-
-		if not multi and not config.KeepOpen then
+		if not config.KeepOpen then
 			dropdown:Close()
 		end
 	end
@@ -1388,7 +2021,7 @@ return function(card, config)
 			Parent = window.Overlay,
 		})
 		Creator.Corner(panel, Tokens.Radius)
-		panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+		Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
 		if searchable then
 			searchBox = Creator.New("TextBox", {
@@ -1562,7 +2195,6 @@ return function(card, config)
 		updateCanvas()
 		panel.Visible = true
 		updateGeometry()
-
 		chevron.Text = "^"
 
 		if searchable and searchBox then
@@ -1593,50 +2225,29 @@ return function(card, config)
 	end
 
 	function dropdown:SetValue(value)
-		if multi then
-			local nextSet = {}
-			if type(value) == "table" then
-				for key, flag in pairs(value) do
-					if type(key) == "number" then
-						nextSet[flag] = true
-					elseif flag then
-						nextSet[key] = true
-					end
-				end
-			end
-			selected = nextSet
-		else
-			selected = value
-		end
-		updateDisplay()
-		paintRows()
-		syncOption()
+		state:Set(key, value, true)
 	end
 
 	function dropdown:GetValue()
+		local value = currentValue()
 		if multi then
 			local copy = {}
-			for value in pairs(selected) do
-				copy[value] = true
+			if type(value) == "table" then
+				for item, flag in pairs(value) do
+					if flag then
+						copy[item] = true
+					end
+				end
 			end
 			return copy
 		end
-		return selected
+		return value
 	end
 
 	function dropdown:SetValues(values)
-		items = {}
-		if #values > 0 then
-			for index = 1, #values do
-				items[index] = { value = values[index], text = displayer(values[index]) }
-			end
-		else
-			for _, value in pairs(values) do
-				items[#items + 1] = { value = value, text = displayer(value) }
-			end
-		end
+		rebuildItems(values)
 		refilter()
-		updateDisplay()
+		updateDisplay(currentValue())
 		if opened then
 			startIndex = 1
 			paintRows()
@@ -1645,7 +2256,11 @@ return function(card, config)
 	end
 
 	function dropdown:OnChanged(callback)
-		dropdown.Changed = callback
+		return state:On(key, callback)
+	end
+
+	function dropdown:GetKey()
+		return key
 	end
 
 	function dropdown:Destroy()
@@ -1656,6 +2271,37 @@ return function(card, config)
 		end
 		card.Frame:Destroy()
 	end
+
+	-- ===== State 注册 =====
+	state:Define(key, {
+		Default = config.Default,
+		Save = config.Name ~= nil,
+		Normalize = function(value)
+			if not multi then
+				return value
+			end
+			local set = {}
+			if type(value) == "table" then
+				for item, flag in pairs(value) do
+					if type(item) == "number" then
+						set[flag] = true
+					elseif flag then
+						set[item] = true
+					end
+				end
+			end
+			return set
+		end,
+		Setter = function(value)
+			updateDisplay(value)
+			paintRows()
+		end,
+		Action = function(value)
+			if type(config.Callback) == "function" then
+				Safe.Call(config.Callback, value)
+			end
+		end,
+	})
 
 	-- ===== 事件 =====
 	registry:Connect(trigger.MouseButton1Click, function()
@@ -1689,7 +2335,6 @@ return function(card, config)
 		end
 	end)
 
-	-- 点面板/触发器外面就关
 	registry:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
 			return
@@ -1701,7 +2346,7 @@ return function(card, config)
 		end
 
 		local function inside(object)
-			if not object.Visible then
+			if not object or not object.Visible then
 				return false
 			end
 			local position = object.AbsolutePosition
@@ -1720,39 +2365,37 @@ return function(card, config)
 
 	-- 初始化
 	refilter()
-	updateDisplay()
-	syncOption()
 
 	return dropdown
 end
 end
 
-__M[13] = function() --[[ Elements/Slider ]]
+__M[17] = function() --[[ Elements/Slider ]]
 --!nocheck
 --[[
     Slider · 滑块
-    右侧 110×4 轨道 + 数值标签；在轨道上按下/拖动改值。
-    Rounding = 小数位数（0 = 整数）
+    钳制/取整放在 State 的 Normalize 里，所以外部 SetValue 也一定是合法值。
 ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(7)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Safe = __require(12)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 return function(card, config)
+	local state = card.Library.State
+	local key = config.Name or state:NextKey()
+
 	local minValue = tonumber(config.Min) or 0
 	local maxValue = tonumber(config.Max) or 100
 	local rounding = tonumber(config.Rounding) or 0
-	local value = math.clamp(tonumber(config.Default) or minValue, minValue, maxValue)
-	local onChange = nil
 	local dragging = false
-	local slider = { Type = "Slider", Value = value }
 
 	local label = Creator.New("TextLabel", {
 		Name = "Value",
-		Text = tostring(value),
+		Text = tostring(minValue),
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
@@ -1796,6 +2439,8 @@ return function(card, config)
 	})
 	Creator.Corner(knob, Tokens.Radius)
 
+	local slider = { Type = "Slider", Value = minValue }
+
 	local function formatValue(number)
 		if rounding <= 0 then
 			return tostring(math.floor(number + 0.5))
@@ -1804,41 +2449,41 @@ return function(card, config)
 		return tostring(math.floor(number * multiplier + 0.5) / multiplier)
 	end
 
-	local function render()
+	local function render(value)
+		slider.Value = value
+
 		local ratio = 0
 		if maxValue ~= minValue then
-			ratio = (value - minValue) / (maxValue - minValue)
+			ratio = math.clamp((value - minValue) / (maxValue - minValue), 0, 1)
 		end
+
 		fill.Size = UDim2.fromScale(ratio, 1)
 		knob.Position = UDim2.fromScale(ratio, 0.5)
 		label.Text = formatValue(value)
 	end
 
-	local function setValue(nextValue, silent)
-		if rounding > 0 then
-			local multiplier = 10 ^ rounding
-			nextValue = math.floor(nextValue * multiplier + 0.5) / multiplier
-		else
-			nextValue = math.floor(nextValue + 0.5)
-		end
-
-		value = math.clamp(nextValue, minValue, maxValue)
-		slider.Value = value
-		render()
-
-		if config.Name and card.Library then
-			card.Library.Options[config.Name] = value
-		end
-
-		if not silent then
+	state:Define(key, {
+		Default = tonumber(config.Default) or minValue,
+		Save = config.Name ~= nil,
+		Normalize = function(value)
+			value = tonumber(value) or minValue
+			if rounding > 0 then
+				local multiplier = 10 ^ rounding
+				value = math.floor(value * multiplier + 0.5) / multiplier
+			else
+				value = math.floor(value + 0.5)
+			end
+			return math.clamp(value, minValue, maxValue)
+		end,
+		Setter = function(value)
+			render(value)
+		end,
+		Action = function(value)
 			if type(config.Callback) == "function" then
-				config.Callback(value)
+				Safe.Call(config.Callback, value)
 			end
-			if onChange then
-				onChange(value)
-			end
-		end
-	end
+		end,
+	})
 
 	local function updateFromX(x)
 		local absolute = rail.AbsolutePosition
@@ -1847,7 +2492,7 @@ return function(card, config)
 			return
 		end
 		local ratio = math.clamp((x - absolute.X) / width, 0, 1)
-		setValue(minValue + (maxValue - minValue) * ratio, false)
+		state:Set(key, minValue + (maxValue - minValue) * ratio)
 	end
 
 	card.Registry:Connect(rail.InputBegan, function(input)
@@ -1879,47 +2524,46 @@ return function(card, config)
 		end
 	end)
 
-	function slider:SetValue(nextValue)
-		setValue(tonumber(nextValue) or value, true)
+	function slider:SetValue(value)
+		state:Set(key, value, true)
 	end
 
 	function slider:GetValue()
-		return value
+		return state:Get(key)
 	end
 
 	function slider:OnChanged(callback)
-		onChange = callback
+		return state:On(key, callback)
+	end
+
+	function slider:GetKey()
+		return key
 	end
 
 	function slider:Destroy()
 		card.Frame:Destroy()
 	end
 
-	render()
-	if config.Name and card.Library then
-		card.Library.Options[config.Name] = value
-	end
-
 	return slider
 end
 end
 
-__M[14] = function() --[[ Elements/Toggle ]]
+__M[18] = function() --[[ Elements/Toggle ]]
 --!nocheck
 --[[
     Toggle · 开关
-    30×14 的直角轨道 + 12×12 的方块滑块
-    值会写进 Library.Options[Name]，方便别处直接读
+    值存在 Library.State 里，控件本身只负责画。
 ]]
 
-local Creator = __require(7)
-local Motion = __require(9)
-local Theme = __require(15)
-local Tokens = __require(16)
+local Creator = __require(8)
+local Motion = __require(10)
+local Safe = __require(12)
+local Theme = __require(19)
+local Tokens = __require(20)
 
 return function(card, config)
-	local toggle = { Type = "Toggle", Value = config.Default == true }
-	local onChange = nil
+	local state = card.Library.State
+	local key = config.Name or state:NextKey()
 
 	local track = Creator.New("Frame", {
 		Name = "Track",
@@ -1944,9 +2588,13 @@ return function(card, config)
 	})
 	Creator.Corner(knob, Tokens.Radius)
 
-	local function render(animate)
+	local toggle = { Type = "Toggle", Value = false }
+
+	local function render(value, animate)
+		toggle.Value = value
+
 		local trackProps
-		if toggle.Value then
+		if value then
 			trackProps = {
 				BackgroundColor3 = Theme.Accent,
 				BackgroundTransparency = Theme.AccentTransparency,
@@ -1959,8 +2607,8 @@ return function(card, config)
 		end
 
 		local knobProps = {
-			Position = UDim2.fromOffset(toggle.Value and 17 or 1, 1),
-			BackgroundTransparency = toggle.Value and 0 or 0.4,
+			Position = UDim2.fromOffset(value and 17 or 1, 1),
+			BackgroundTransparency = value and 0 or 0.4,
 		}
 
 		if animate then
@@ -1971,57 +2619,54 @@ return function(card, config)
 			Motion.Set(knob, knobProps)
 		end
 
-		Motion.Set(stroke, { Color = toggle.Value and Theme.Accent or Theme.Border })
+		Motion.Set(stroke, { Color = value and Theme.Accent or Theme.Border })
 	end
 
-	local function setValue(value, silent)
-		toggle.Value = value == true
-		render(true)
-
-		if config.Name and card.Library then
-			card.Library.Options[config.Name] = toggle.Value
-		end
-
-		if not silent then
+	state:Define(key, {
+		Default = config.Default == true,
+		Save = config.Name ~= nil,
+		Normalize = function(value)
+			return value == true
+		end,
+		Setter = function(value)
+			render(value, true)
+		end,
+		Action = function(value)
 			if type(config.Callback) == "function" then
-				config.Callback(toggle.Value)
+				Safe.Call(config.Callback, value)
 			end
-			if onChange then
-				onChange(toggle.Value)
-			end
-		end
-	end
+		end,
+	})
 
 	card.Registry:Connect(card.Frame.MouseButton1Click, function()
-		setValue(not toggle.Value, false)
+		state:Set(key, not state:Get(key))
 	end)
 
 	function toggle:SetValue(value)
-		setValue(value, true)
+		state:Set(key, value, true)
 	end
 
 	function toggle:GetValue()
-		return toggle.Value
+		return state:Get(key)
 	end
 
 	function toggle:OnChanged(callback)
-		onChange = callback
+		return state:On(key, callback)
+	end
+
+	function toggle:GetKey()
+		return key
 	end
 
 	function toggle:Destroy()
 		card.Frame:Destroy()
 	end
 
-	render(false)
-	if config.Name and card.Library then
-		card.Library.Options[config.Name] = toggle.Value
-	end
-
 	return toggle
 end
 end
 
-__M[15] = function() --[[ Theme ]]
+__M[19] = function() --[[ Theme ]]
 --!nocheck
 --[[
     Theme · 全部颜色都在这里（唯一需要改色的地方）
@@ -2090,7 +2735,7 @@ return {
 }
 end
 
-__M[16] = function() --[[ Tokens ]]
+__M[20] = function() --[[ Tokens ]]
 --!nocheck
 --[[
     Tokens · 尺寸与动效常量（跟颜色无关，改风格改这里）
@@ -2120,10 +2765,10 @@ return {
 }
 end
 
-__M[17] = function() --[[ Version ]]
+__M[21] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.2.0"
+return "0.3.0"
 end
 
 return __require(1)

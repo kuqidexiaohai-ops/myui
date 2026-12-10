@@ -6,6 +6,7 @@
 
 local Creator = require("../Core/Creator")
 local Motion = require("../Core/Motion")
+local Safe = require("../Core/Safe")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
@@ -46,7 +47,7 @@ return function(parent, config, registry)
 		end)
 		registry:Connect(frame.MouseButton1Click, function()
 			if type(config.Callback) == "function" then
-				config.Callback()
+				Safe.Call(config.Callback)
 			end
 		end)
 	end

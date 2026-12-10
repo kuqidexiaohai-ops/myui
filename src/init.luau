@@ -1,21 +1,52 @@
 --!nocheck
 --[[
     MyUI · 入口
-    A 风格（Iris 工具风）UI 库 / v0.1
+    A 风格（Iris 工具风）UI 库
+
+    组成：
+      State        所有控件的值都在这儿（存档 / 联动 / 反向驱动的基础）
+      Options      兼容层：Library.Options[name] 读写等同于 State 读写
+      SaveManager  配置存档（writefile）
+      SaveCallback 用户回调统一保护（出错不会炸 UI）
+
     用法见 example.luau
 ]]
 
 local Theme = require("./Theme")
 local Tokens = require("./Tokens")
+local State = require("./Core/State")
+local Safe = require("./Core/Safe")
 local Window = require("./Components/Window")
+local SaveManager = require("./Addons/SaveManager")
+local Version = require("./Version")
+
+local state = State.new()
 
 local Library = {
-	Version = require("./Version"),
+	Version = Version,
 	Theme = Theme,
 	Tokens = Tokens,
-	Options = {},
+	State = state,
 	Windows = {},
 }
+
+-- 兼容层：老的 Library.Options[name] 写法继续能用
+Library.Options = setmetatable({}, {
+	__index = function(_, key)
+		return state:Get(key)
+	end,
+	__newindex = function(_, key, value)
+		state:Set(key, value)
+	end,
+	__iter = function()
+		local snapshot = state:Snapshot()
+		return next, snapshot, nil
+	end,
+})
+
+function Library:SafeCallback(callback, ...)
+	return Safe.Call(callback, ...)
+end
 
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
 -- 注意：某些环境（如 luau CLI / 部分执行器）的 _G 是只读表，必须 pcall + getgenv 兜底
@@ -55,7 +86,9 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Windows)
-	table.clear(self.Options)
+	state:Clear()
 end
+
+Library.SaveManager = SaveManager.new(Library)
 
 return Library

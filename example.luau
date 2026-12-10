@@ -1,20 +1,20 @@
 --!nocheck
 --[[
-    MyUI 使用示例（v0.2 · 含下拉框）
+    MyUI 使用示例（v0.3 · 状态层 + 存档）
     ─────────────────────────────────────────────
     直接整段复制进执行器即可，不需要别的文件。
 
     关闭：点窗口右上角 ×，或执行 Library:Destroy()
 ]]
 
-local SOURCE = "https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/dist/MyUI.luau?t="
+local SOURCE = "https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@main/dist/MyUI.luau"
 
-local Library = loadstring(game:HttpGet(SOURCE .. os.time()))()
+local Library = loadstring(game:HttpGet(SOURCE))()
 print("[MyUI] 库已加载 v" .. Library.Version)
 
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
-	Size = UDim2.fromOffset(620, 420),
+	Size = UDim2.fromOffset(620, 440),
 }
 
 -- ===== Tab 1：Combat =====
@@ -41,40 +41,19 @@ Aimbot:Slider {
 	end,
 }
 
-Aimbot:Slider {
-	Name = "aimbot.smooth",
-	Text = "Smoothing",
-	Min = 0,
-	Max = 1,
-	Default = 0.25,
-	Rounding = 2,
-}
-
--- 单选下拉
 Aimbot:Dropdown {
 	Name = "aimbot.target",
 	Text = "Target Part",
 	Values = { "Head", "Torso", "Closest", "Random" },
 	Default = "Head",
-	Callback = function(value)
-		print("[MyUI] target =", value)
-	end,
 }
 
--- 多选下拉
 Aimbot:Dropdown {
 	Name = "aimbot.bones",
 	Text = "Bones",
 	Values = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" },
 	Multi = true,
 	Default = { "Head", "Torso" },
-	Callback = function(value)
-		local list = {}
-		for bone in pairs(value) do
-			list[#list + 1] = bone
-		end
-		print("[MyUI] bones =", table.concat(list, ", "))
-	end,
 }
 
 -- ===== Tab 2：Visuals =====
@@ -83,9 +62,7 @@ local Esp = Visuals:Section("ESP")
 
 Esp:Toggle { Name = "esp.box", Text = "Box", Default = true }
 Esp:Toggle { Name = "esp.name", Text = "Name", Default = true }
-Esp:Toggle { Name = "esp.health", Text = "Health Bar", Default = false }
 
--- 带搜索的大数据下拉（性能演示：1000 项）
 Esp:Button {
 	Text = "生成 1000 项搜索下拉",
 	Callback = function()
@@ -98,19 +75,29 @@ Esp:Button {
 			Text = "1000 项",
 			Values = values,
 			Searchable = true,
-			Callback = function(value)
-				print("[MyUI] big =", value)
-			end,
 		}
-		print("[MyUI] 已生成，点右侧下拉试试搜索/滚动（只创建了 12 个行实例）")
+		print("[MyUI] 已生成：只创建 12 个行实例，试试搜索和滚动")
 	end,
 }
 
-Visuals:Button {
-	Text = "Unload UI",
-	Callback = function()
-		Library:Destroy()
-	end,
-}
+-- ===== Tab 3：Configs（存档，自动生成整套 UI）=====
+local Configs = Window:Tab { Name = "Configs" }
+Library.SaveManager:SetFolder("MyUI/configs")
+Library.SaveManager:BuildSection(Configs)
 
-print("[MyUI] 窗口已创建。Options 可这样读： Library.Options['aimbot.enabled']")
+-- 启动时自动加载上次标记的配置（没有就算了）
+local loaded, loadError = Library.SaveManager:LoadAutoload()
+if loaded then
+	print("[MyUI] 已自动加载配置")
+elseif loadError then
+	print("[MyUI] 未自动加载：", loadError)
+end
+
+-- 联动示例：开关变化 → 改另一个值（状态层让这变得很简单）
+Library.State:On("aimbot.enabled", function(value)
+	if value then
+		Library.Options["aimbot.fov"] = 120
+	end
+end)
+
+print("[MyUI] 用法：Library.Options['aimbot.enabled'] / Library.State:Get(...) / Library.SaveManager:Save('name')")

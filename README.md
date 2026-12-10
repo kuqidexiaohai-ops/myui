@@ -1,4 +1,4 @@
-# MyUI v0.2
+# MyUI v0.3
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -10,11 +10,12 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**51.4 KB**，单文件 |
-| 模块 | 16 个（`src/` 下，可读可改） |
+| 产物 | `dist/MyUI.luau`，**66.6 KB**，单文件 |
+| 模块 | 21 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
-| 已实现 | Window（拖动/聚焦/最小化键/关闭）、Tab、Section、Card、**Toggle**、**Slider**、**Dropdown**（虚拟化+搜索+多选）、**Button** |
-| 未实现 | Input、Keybind、Colorpicker、配置保存、Tooltip |
+| 已实现 | Window（拖动/聚焦/最小化键/关闭）、Tab、Section、Card、Toggle、Slider、**Dropdown**（虚拟化+搜索+多选）、Button |
+| 框架层 | **State**（状态层）、**Options 代理**、**SaveManager**（存档）、**SafeCallback**（回调保护） |
+| 未实现 | Input、Keybind、Colorpicker、Tooltip、主题热切换 |
 
 ## 快速开始
 
@@ -112,7 +113,50 @@ print(Library.Options["aimbot.enabled"])
 三种取值方式：`Library.Options[name]` / `element:GetValue()` / `Callback(value)`。
 区别：**用户点击**会触发 `Callback`，程序 `:SetValue()` 不会（避免回调风暴）。
 
-## 测试
+## 状态与存档（v0.3 新增）
+
+所有控件的值都在 `Library.State` 里，`Library.Options` 是它的兼容代理。
+
+```lua
+-- 读
+Library.Options["aimbot.enabled"]      -- 等价于 Library.State:Get("aimbot.enabled")
+
+-- 程序写入（会触发控件的 Callback）
+Library.Options["aimbot.fov"] = 120
+
+-- 程序写入但不触发回调（等价于 element:SetValue）
+Library.State:Set("aimbot.fov", 120, true)
+
+-- 监听变化
+Library.State:On("aimbot.enabled", function(value, old)
+    print("变了", value, old)
+end)
+
+-- 只要存档数据
+local snapshot = Library.State:Snapshot()
+```
+
+**存档**：
+
+```lua
+local save = Library.SaveManager
+save:SetFolder("MyUI/configs")
+save:Save("pvp")        -- 返回 ok, err
+save:Load("pvp")
+save:List()             -- { "pvp", "legit" }
+save:Delete("pvp")
+save:SetAutoload("pvp") -- 下次启动自动加载
+save:LoadAutoload()
+
+-- 或者直接生成一整套配置 UI（保存/读取/删除/自动加载）
+save:BuildSection(tab)
+```
+
+存档格式是 Lua 字面量（不是 JSON），所以多选下拉的任意键值都能原样往返。
+
+**回调保护**：用户 Callback 报错不会炸 UI，只会打一条带 traceback 的 `warn`。
+
+
 
 ```powershell
 python build/bundle.py       # 先产物
@@ -170,10 +214,11 @@ powershell -ExecutionPolicy Bypass -File publish.ps1 "改了开关颜色"
 
 ## 下一步
 
-1. `Dropdown`（虚拟化 + 搜索）—— 全库最容易翻车、也最能证明性能的组件
-2. `Input` / `Keybind` / `Colorpicker`
-3. `Addons/SaveManager`（writefile 持久化，Potassium 已验证可用）
-4. 主题运行时不重载切换（现在改颜色需要重新注入）
+1. `Input`（文本框）—— 存档配置命名、搜索框都复用它
+2. `Keybind` —— 键盘 + 鼠标 + 手柄，逻辑独立
+3. `Colorpicker` —— 复用 Slider 的归一化
+4. 主题运行时切换（现在改颜色要重新注入）
+5. 类型定义（`export type`）+ API 文档
 
 ## 归属
 
