@@ -232,7 +232,8 @@ return function(card, config)
 
 	local function updateCanvas()
 		local height = math.max(#filtered * ROW_HEIGHT, 1)
-		canvas.Size = UDim2.fromOffset(0, height)
+		-- 关键：宽度必须跟着滚动区走，否则行宽是 0，文字会被压成一条线
+		canvas.Size = UDim2.new(1, 0, 0, height)
 		scroll.CanvasSize = UDim2.fromOffset(0, height)
 	end
 
@@ -369,7 +370,7 @@ return function(card, config)
 
 		canvas = Creator.New("Frame", {
 			Name = "Canvas",
-			Size = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 0, 0),
 			BackgroundTransparency = 1,
 			ZIndex = 22,
 			Parent = scroll,
@@ -457,6 +458,8 @@ return function(card, config)
 		end
 
 		dropdown.Rows = rows
+		dropdown.Panel = panel
+		dropdown.Canvas = canvas
 
 		registry:Connect(scroll:GetPropertyChangedSignal("CanvasPosition"), function()
 			local offset = math.floor(scroll.CanvasPosition.Y / ROW_HEIGHT)

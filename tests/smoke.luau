@@ -121,6 +121,22 @@ check("打开下拉（虚拟列表）", function()
 	print("        1000 项只建了 " .. #Dropdown.Rows .. " 行")
 end)
 
+check("下拉面板的宽度/文字不能塌陷", function()
+	local panel = Dropdown.Panel
+	local canvas = Dropdown.Canvas
+	assert(panel ~= nil and canvas ~= nil, "面板没有暴露出来")
+	assert(canvas.Size.X.Scale == 1, "画布宽度没跟随滚动区（行会宽 0、文字被压成线）")
+
+	local visible = 0
+	for _, row in ipairs(Dropdown.Rows) do
+		if row.Frame.Visible then
+			visible = visible + 1
+			assert(row.Label.Text ~= "", "行文字是空的")
+		end
+	end
+	assert(visible > 0, "一行都没显示")
+end)
+
 check("关闭下拉", function()
 	Dropdown:Close()
 	assert(Dropdown.Opened == false)

@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.5.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-10 11:31 UTC
+    MyUI v0.5.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-10 11:35 UTC
     模块数量: 29
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -2905,7 +2905,8 @@ return function(card, config)
 
 	local function updateCanvas()
 		local height = math.max(#filtered * ROW_HEIGHT, 1)
-		canvas.Size = UDim2.fromOffset(0, height)
+		-- 关键：宽度必须跟着滚动区走，否则行宽是 0，文字会被压成一条线
+		canvas.Size = UDim2.new(1, 0, 0, height)
 		scroll.CanvasSize = UDim2.fromOffset(0, height)
 	end
 
@@ -3042,7 +3043,7 @@ return function(card, config)
 
 		canvas = Creator.New("Frame", {
 			Name = "Canvas",
-			Size = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 0, 0),
 			BackgroundTransparency = 1,
 			ZIndex = 22,
 			Parent = scroll,
@@ -3130,6 +3131,8 @@ return function(card, config)
 		end
 
 		dropdown.Rows = rows
+		dropdown.Panel = panel
+		dropdown.Canvas = canvas
 
 		registry:Connect(scroll:GetPropertyChangedSignal("CanvasPosition"), function()
 			local offset = math.floor(scroll.CanvasPosition.Y / ROW_HEIGHT)
@@ -4180,7 +4183,7 @@ end
 __M[29] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.5.0"
+return "0.5.1"
 end
 
 return __require(1)
