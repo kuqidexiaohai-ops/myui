@@ -11,15 +11,21 @@ return {
 	FontSize = 13,
 	FontSizeSmall = 11,
 
-	-- 尺寸（ImGui 默认节奏）
+	-- 尺寸（ImGui 默认节奏；手机端见 RowHeightMobile）
 	Radius = 0, -- A 风格 = 0；想变圆润改成 4 或 8
 	Border = 1,
 	TitleHeight = 26,
 	TabHeight = 28,
 	RowHeight = 30,
+	RowHeightMobile = 38,
 	Padding = 8,
+	PaddingMobile = 10,
 	Gap = 4,
 	Scrollbar = 3,
+
+	-- Tooltip
+	TooltipDelay = 0.35,
+	TooltipMaxWidth = 260,
 
 	-- 动效（秒）
 	Anim = 0.14,

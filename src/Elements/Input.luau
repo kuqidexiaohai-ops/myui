@@ -39,6 +39,13 @@ return function(card, config)
 
 	local input = { Type = "Input", Value = "" }
 
+	card.Registry:Add(card.Window:OnTheme(function()
+		box.BackgroundColor3 = Theme.AccentDim
+		box.BackgroundTransparency = Theme.AccentDimTransparency
+		box.TextColor3 = Theme.Text
+		box.PlaceholderColor3 = Theme.TextMuted
+	end))
+
 	local function sanitize(value)
 		local text = tostring(value or "")
 		if config.Numeric then

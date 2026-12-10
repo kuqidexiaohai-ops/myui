@@ -5,17 +5,20 @@
       ScreenGui
         └ Root (Frame, 透明)
             ├ Backdrop   底板（颜色 + 描边）
-            ├ TitleBar   标题栏（可拖动 / 聚焦变蓝 / × 关闭）
-            ├ TabBar     Tab 按钮
-            └ Content    ScrollingFrame（每个 Tab 一个容器）
+            ├ TitleBar   标题栏（可拖动 / 聚焦变蓝 / × 关闭 / 手机端 − 隐藏）
+            ├ TabBar     横向可滚动 Tab 栏
+            ├ Content    ScrollingFrame（每个 Tab 一个容器）
+            └ Overlay    浮层（下拉 / 取色器 / Tooltip）
 ]]
 
 local UserInputService = game:GetService("UserInputService")
 
 local Creator = require("../Core/Creator")
+local Device = require("../Core/Device")
 local Env = require("../Core/Env")
 local Motion = require("../Core/Motion")
 local Registry = require("../Core/Registry")
+local Safe = require("../Core/Safe")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 local Backdrop = require("./Backdrop")
@@ -34,14 +37,14 @@ function Window.new(config)
 	local self = setmetatable({}, Window)
 	self._reg = Registry.new()
 	self._tabs = {}
+	self._themeAppliers = {}
 	self.Library = config.Library
 	self.CurrentTab = nil
 	self.Focused = false
 	self.Minimized = false
 
-	local size = config.Size or UDim2.fromOffset(620, 420)
-	local camera = workspace.CurrentCamera
-	local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+	local size = config.Size or Device.DefaultWindowSize()
+	local viewport = Device.Viewport()
 
 	self.Gui = Creator.New("ScreenGui", {
 		Name = config.Name or "MyUI",
@@ -61,10 +64,12 @@ function Window.new(config)
 		Parent = self.Gui,
 	})
 
-	self.Backdrop = Backdrop({
+	local backdrop = Backdrop({
 		Parent = self.Root,
 		Size = UDim2.fromScale(1, 1),
 	})
+	self.Backdrop = backdrop.Frame
+	self.BackdropStroke = backdrop.Stroke
 
 	-- ===== 标题栏 =====
 	self.TitleBar = Creator.New("Frame", {
@@ -88,7 +93,7 @@ function Window.new(config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(Tokens.Padding, 0),
-		Size = UDim2.new(1, -80, 1, 0),
+		Size = UDim2.new(1, -110, 1, 0),
 		Parent = self.TitleBar,
 	})
 
@@ -118,8 +123,30 @@ function Window.new(config)
 		self:Destroy()
 	end)
 
+	-- 手机端：没有键盘，给一个"−"用来隐藏
+	if Device.IsMobile() then
+		self.HideButton = Creator.New("TextButton", {
+			Name = "Hide",
+			Text = "−",
+			FontFace = Creator.Font(),
+			TextSize = 15,
+			TextColor3 = Theme.TextMuted,
+			TextTransparency = Theme.TextMutedTransparency,
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(24, Tokens.TitleHeight),
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -24, 0, 0),
+			Parent = self.TitleBar,
+		})
+		self._reg:Connect(self.HideButton.MouseButton1Click, function()
+			self:Minimize()
+		end)
+	end
+
 	-- 标题栏底部分隔线
-	Creator.New("Frame", {
+	self.Separator = Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
 		Position = UDim2.new(0, 0, 1, 0),
 		BackgroundColor3 = Theme.Separator,
@@ -128,12 +155,18 @@ function Window.new(config)
 		Parent = self.TitleBar,
 	})
 
-	-- ===== Tab 栏 =====
-	self.TabBar = Creator.New("Frame", {
+	-- ===== Tab 栏（横向可滚动，Tab 多了不会挤爆）=====
+	self.TabBar = Creator.New("ScrollingFrame", {
 		Name = "TabBar",
 		Size = UDim2.new(1, 0, 0, Tokens.TabHeight),
 		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 0,
+		ScrollingEnabled = true,
 		Parent = self.Root,
 	})
 	Creator.List(self.TabBar, 0, Enum.FillDirection.Horizontal)
@@ -155,9 +188,9 @@ function Window.new(config)
 		Parent = self.Root,
 	})
 	Creator.List(self.Content, Tokens.Gap)
-	Creator.Pad(self.Content, Tokens.Padding)
+	Creator.Pad(self.Content, Device.Padding())
 
-	-- ===== 浮层（下拉面板等挂在这里，不会被 ScrollingFrame 裁掉）=====
+	-- ===== 浮层 =====
 	self.Overlay = Creator.New("Frame", {
 		Name = "Overlay",
 		Size = UDim2.fromScale(1, 1),
@@ -167,8 +200,32 @@ function Window.new(config)
 		Parent = self.Root,
 	})
 
-	-- 同一时间只开一个下拉
 	self._activeDropdown = nil
+	self._activeColorpicker = nil
+
+	-- ===== 手机端恢复按钮 =====
+	if Device.IsMobile() then
+		self.RestoreButton = Creator.New("TextButton", {
+			Name = "Restore",
+			Text = "UI",
+			FontFace = Creator.Font(),
+			TextSize = 12,
+			TextColor3 = Theme.Text,
+			BackgroundColor3 = Theme.TitleBg,
+			BackgroundTransparency = Theme.TitleBgTransparency,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(44, 44),
+			Position = UDim2.new(1, -60, 0.5, -22),
+			Visible = false,
+			Parent = self.Gui,
+		})
+		Creator.Corner(self.RestoreButton, Tokens.Radius)
+		Creator.Stroke(self.RestoreButton, Theme.Border, Theme.BorderTransparency)
+		self._reg:Connect(self.RestoreButton.MouseButton1Click, function()
+			self:Minimize()
+		end)
+	end
 
 	-- ===== 聚焦 =====
 	self._reg:Connect(UserInputService.InputBegan, function(input)
@@ -190,11 +247,53 @@ function Window.new(config)
 	self:_enableDrag()
 	self:_enableMinimizeKey(config.MinimizeKey or Enum.KeyCode.RightControl)
 
+	-- ===== 主题重新应用 =====
+	self:OnTheme(function()
+		self.Backdrop.BackgroundColor3 = Theme.Bg
+		self.Backdrop.BackgroundTransparency = Theme.BgTransparency
+		self.BackdropStroke.Color = Theme.Border
+		self.BackdropStroke.Transparency = Theme.BorderTransparency
+
+		self.Title.TextColor3 = Theme.Text
+		self.Title.TextTransparency = Theme.TextTransparency
+		self.CloseButton.TextColor3 = Theme.TextMuted
+		self.Separator.BackgroundColor3 = Theme.Separator
+		self.Separator.BackgroundTransparency = Theme.SeparatorTransparency
+		self.Content.ScrollBarImageColor3 = Theme.Scrollbar
+		self.Content.ScrollBarImageTransparency = Theme.ScrollbarTransparency
+
+		if self.RestoreButton then
+			self.RestoreButton.BackgroundColor3 = Theme.TitleBg
+			self.RestoreButton.TextColor3 = Theme.Text
+		end
+
+		self:SetFocused(self.Focused, true)
+	end)
+
 	return self
 end
 
-function Window:SetFocused(focused)
-	if self.Focused == focused then
+function Window:OnTheme(applier)
+	table.insert(self._themeAppliers, applier)
+	return function()
+		local index = table.find(self._themeAppliers, applier)
+		if index then
+			table.remove(self._themeAppliers, index)
+		end
+	end
+end
+
+function Window:RefreshTheme()
+	if self.Destroyed then
+		return
+	end
+	for _, applier in ipairs(self._themeAppliers) do
+		Safe.Call(applier)
+	end
+end
+
+function Window:SetFocused(focused, force)
+	if self.Focused == focused and not force then
 		return
 	end
 	self.Focused = focused
@@ -219,7 +318,6 @@ function Window:_enableDrag()
 		end
 	end)
 
-	-- 松手在窗口外也要停：只听 TitleBar 的 InputEnded 会漏
 	self._reg:Connect(UserInputService.InputEnded, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
@@ -239,11 +337,9 @@ function Window:_enableDrag()
 		end
 
 		local delta = input.Position - dragStart
-		local camera = workspace.CurrentCamera
-		local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+		local viewport = Device.Viewport()
 		local width = self.Root.AbsoluteSize.X
 
-		-- 允许拖出边界一点，但不能完全拖丢
 		local minX = math.min(-width + 80, viewport.X - width)
 		local maxX = math.max(viewport.X - 80, 0)
 		local x = math.clamp(startPosition.X.Offset + delta.X, minX, maxX)
@@ -254,7 +350,7 @@ function Window:_enableDrag()
 end
 
 function Window:_enableMinimizeKey(key)
-	if not key then
+	if not key or Device.IsMobile() then
 		return
 	end
 	self._reg:Connect(UserInputService.InputBegan, function(input)
@@ -281,7 +377,6 @@ function Window:SelectTab(tab)
 	if self.CurrentTab == tab then
 		return
 	end
-	-- 切 Tab 时把开着的浮层关掉，否则它会浮在旧内容上
 	if self._activeDropdown then
 		self._activeDropdown:Close()
 	end
@@ -298,7 +393,10 @@ end
 function Window:Minimize()
 	self.Minimized = not self.Minimized
 	self.Root.Visible = not self.Minimized
-	if self.Minimized and not self._hintShown then
+	if self.RestoreButton then
+		self.RestoreButton.Visible = self.Minimized
+	end
+	if self.Minimized and not self._hintShown and not Device.IsMobile() then
 		self._hintShown = true
 		print("[MyUI] 窗口已隐藏，再按一次最小化键可恢复")
 	end
@@ -307,6 +405,7 @@ end
 
 function Window:Destroy()
 	self._reg:Destroy()
+	table.clear(self._themeAppliers)
 	if self.Gui then
 		self.Gui:Destroy()
 	end

@@ -342,6 +342,9 @@ local UserInputService = {
 	IsMouseButtonPressed = function()
 		return false
 	end,
+	GetMouseLocation = function()
+		return V2.new(400, 300)
+	end,
 	TouchEnabled = false,
 	MouseEnabled = true,
 	KeyboardEnabled = true,

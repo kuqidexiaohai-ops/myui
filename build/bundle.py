@@ -37,6 +37,63 @@ VERSION = read_version()
 REQUIRE_RE = re.compile(r"""require\(\s*(["'])([^"']+)\1\s*\)""")
 
 
+def mask_comments(source: str) -> str:
+    """把注释替换成空格（保持长度和换行不变），避免注释里的 require(...) 被误当成依赖。"""
+    out = list(source)
+    index, length = 0, len(source)
+
+    while index < length:
+        char = source[index]
+
+        # 字符串：整段跳过（里面的 -- 不是注释）
+        if char in ("'", '"'):
+            quote = char
+            index += 1
+            while index < length:
+                if source[index] == "\\":
+                    index += 2
+                    continue
+                if source[index] == quote:
+                    index += 1
+                    break
+                index += 1
+            continue
+
+        # 注释
+        if char == "-" and index + 1 < length and source[index + 1] == "-":
+            scan = index + 2
+            level = 0
+            is_long = False
+            if scan < length and source[scan] == "[":
+                probe = scan + 1
+                while probe < length and source[probe] == "=":
+                    level += 1
+                    probe += 1
+                if probe < length and source[probe] == "[":
+                    is_long = True
+                    closer = "]" + "=" * level + "]"
+                    end = source.find(closer, probe + 1)
+                    end = length if end == -1 else end + len(closer)
+
+            if is_long:
+                for position in range(index, end):
+                    if out[position] != "\n":
+                        out[position] = " "
+                index = end
+                continue
+
+            end = source.find("\n", index)
+            end = length if end == -1 else end
+            for position in range(index, end):
+                out[position] = " "
+            index = end
+            continue
+
+        index += 1
+
+    return "".join(out)
+
+
 def module_key(path: Path) -> str:
     return path.relative_to(SRC).with_suffix("").as_posix()
 
@@ -77,22 +134,27 @@ def main() -> int:
         source = key_to_path[key].read_text(encoding="utf-8").rstrip("\n")
         module_id = ids[key]
 
-        def replace(match: re.Match) -> str:
+        masked = mask_comments(source)
+        replacements: list[tuple[int, int, str]] = []
+
+        for match in REQUIRE_RE.finditer(masked):
             raw = match.group(2)
             if not raw.startswith((".", "/")):
                 errors.append(f"{key}: 只支持相对 require，遇到 {raw!r}")
-                return match.group(0)
+                continue
             try:
                 target = resolve(key, raw)
             except ValueError as exc:
                 errors.append(f"{key}: {exc}")
-                return match.group(0)
+                continue
             if target not in ids:
                 errors.append(f"{key}: 找不到模块 {raw!r} → {target!r}")
-                return match.group(0)
-            return f"__require({ids[target]})"
+                continue
+            replacements.append((match.start(), match.end(), f"__require({ids[target]})"))
 
-        source = REQUIRE_RE.sub(replace, source)
+        for start, end, replacement in reversed(replacements):
+            source = source[:start] + replacement + source[end:]
+
         chunks.append(f"__M[{module_id}] = function() --[[ {key} ]]\n{source}\nend")
 
     if errors:

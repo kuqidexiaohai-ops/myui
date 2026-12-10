@@ -79,7 +79,7 @@ return function(card, config)
 		Parent = card.Slot,
 	})
 	Creator.Corner(trigger, Tokens.Radius)
-	Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
+	local triggerStroke = Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
 
 	local triggerLabel = Creator.New("TextLabel", {
 		Name = "Value",
@@ -317,7 +317,8 @@ return function(card, config)
 			Parent = window.Overlay,
 		})
 		Creator.Corner(panel, Tokens.Radius)
-		Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+		local panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+		dropdown._panelStroke = panelStroke
 
 		if searchable then
 			searchBox = Creator.New("TextBox", {
@@ -664,6 +665,35 @@ return function(card, config)
 
 	-- 初始化
 	refilter()
+
+	card.Registry:Add(card.Window:OnTheme(function()
+		trigger.BackgroundColor3 = Theme.AccentDim
+		trigger.BackgroundTransparency = Theme.AccentDimTransparency
+		triggerStroke.Color = Theme.Border
+		triggerLabel.TextColor3 = Theme.Text
+		chevron.TextColor3 = Theme.TextMuted
+
+		if panel then
+			panel.BackgroundColor3 = Theme.Panel
+			panel.BackgroundTransparency = Theme.PanelTransparency
+			dropdown._panelStroke.Color = Theme.Border
+			scroll.ScrollBarImageColor3 = Theme.Scrollbar
+			if searchBox then
+				searchBox.BackgroundColor3 = Theme.AccentDim
+				searchBox.BackgroundTransparency = 0.5
+				searchBox.TextColor3 = Theme.Text
+				searchBox.PlaceholderColor3 = Theme.TextMuted
+			end
+			for _, row in ipairs(rows) do
+				row.Frame.BackgroundColor3 = Theme.Accent
+				row.Label.TextColor3 = Theme.Text
+				row.Bar.BackgroundColor3 = Theme.Accent
+				row.Dot.BackgroundColor3 = Theme.Accent
+			end
+			paintRows()
+		end
+		updateDisplay(currentValue())
+	end))
 
 	return dropdown
 end

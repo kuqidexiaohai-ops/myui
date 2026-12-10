@@ -4,17 +4,21 @@
     ┌──────────────────────────────────────────────┐
     │ Enabled                              [开关]  │   ← 左边文字，右边 Slot
     └──────────────────────────────────────────────┘
-    所有控件（Toggle/Slider/…）都是往 card.Slot 里塞东西。
+    支持 Tooltip（悬停显示说明）。
 ]]
 
 local Creator = require("../Core/Creator")
+local Device = require("../Core/Device")
 local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
+local Tooltip = require("./Tooltip")
 
 return function(parent, config, registry, library, window)
+	local padding = Device.Padding()
+
 	local card = Creator.New("TextButton", {
-		Size = UDim2.new(1, 0, 0, Tokens.RowHeight),
+		Size = UDim2.new(1, 0, 0, Device.RowHeight()),
 		BackgroundColor3 = Theme.RowHover,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -32,16 +36,15 @@ return function(parent, config, registry, library, window)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(Tokens.Padding, 0),
-		Size = UDim2.new(1, -160, 1, 0),
+		Position = UDim2.fromOffset(padding, 0),
+		Size = UDim2.new(1, -170, 1, 0),
 		Parent = card,
 	})
 
-	-- 右侧控件槽：自动撑开宽度，内容靠右
 	local slot = Creator.New("Frame", {
 		Name = "Slot",
 		Size = UDim2.new(0, 0, 1, 0),
-		Position = UDim2.new(1, -Tokens.Padding, 0.5, 0),
+		Position = UDim2.new(1, -padding, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
@@ -71,6 +74,21 @@ return function(parent, config, registry, library, window)
 		end)
 	end
 
+	if window then
+		registry:Add(window:OnTheme(function()
+			label.TextColor3 = Theme.Text
+			label.TextTransparency = Theme.TextTransparency
+			card.BackgroundColor3 = Theme.RowHover
+		end))
+	end
+
+	if config.Tooltip and window then
+		local detach = Tooltip.Attach(window, card, config.Tooltip)
+		if detach then
+			registry:Add(detach)
+		end
+	end
+
 	return {
 		Frame = card,
 		Label = label,
@@ -78,5 +96,6 @@ return function(parent, config, registry, library, window)
 		Registry = registry,
 		Library = library,
 		Window = window,
+		Config = config,
 	}
 end

@@ -3,7 +3,7 @@
     Section · 分组（一个标题 + 一串 Card）
     用法：
         local sec = tab:Section("Aimbot")
-        sec:Toggle{ Text = "Enabled" }
+        sec:Toggle{ Text = "Enabled", Tooltip = "说明文字" }
 ]]
 
 local Creator = require("../Core/Creator")
@@ -19,6 +19,7 @@ function Section.new(tab, title)
 	local self = setmetatable({}, Section)
 	sectionOrder = sectionOrder + 1
 	self.Tab = tab
+	self.Title = title
 
 	self.Frame = Creator.New("Frame", {
 		Name = "Section",
@@ -31,7 +32,7 @@ function Section.new(tab, title)
 	Creator.List(self.Frame, Tokens.Gap)
 
 	if type(title) == "string" and #title > 0 then
-		Creator.New("TextLabel", {
+		self.Header = Creator.New("TextLabel", {
 			Text = title,
 			FontFace = Creator.Font(),
 			TextSize = Tokens.FontSizeSmall,
@@ -54,6 +55,13 @@ function Section.new(tab, title)
 		Parent = self.Frame,
 	})
 	Creator.List(self.Body, Tokens.Gap)
+
+	tab.Window._reg:Add(tab.Window:OnTheme(function()
+		if self.Header then
+			self.Header.TextColor3 = Theme.TextMuted
+			self.Header.TextTransparency = Theme.TextMutedTransparency
+		end
+	end))
 
 	return self
 end
@@ -94,7 +102,7 @@ function Section:Colorpicker(config)
 end
 
 function Section:Button(config)
-	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg)
+	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 end
 
 return Section

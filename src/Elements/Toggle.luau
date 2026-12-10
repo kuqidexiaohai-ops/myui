@@ -91,6 +91,10 @@ return function(card, config)
 		state:Set(key, not state:Get(key))
 	end)
 
+	card.Registry:Add(card.Window:OnTheme(function()
+		render(state:Get(key), false)
+	end))
+
 	function toggle:SetValue(value)
 		state:Set(key, value, true)
 	end

@@ -82,7 +82,7 @@ return function(card, config)
 		Parent = card.Slot,
 	})
 	Creator.Corner(trigger, Tokens.Radius)
-	Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
+	local triggerStroke = Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
 
 	local hexLabel = Creator.New("TextLabel", {
 		Text = "#000000",
@@ -210,7 +210,8 @@ return function(card, config)
 			Parent = window.Overlay,
 		})
 		Creator.Corner(panel, Tokens.Radius)
-		Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+		local panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+		picker._panelStroke = panelStroke
 
 		-- 饱和度/明度方块
 		svFrame = Creator.New("Frame", {
@@ -455,6 +456,17 @@ return function(card, config)
 		end
 		picker:Close()
 	end)
+
+	card.Registry:Add(card.Window:OnTheme(function()
+		triggerStroke.Color = Theme.Border
+		if panel then
+			panel.BackgroundColor3 = Theme.Panel
+			panel.BackgroundTransparency = Theme.PanelTransparency
+			picker._panelStroke.Color = Theme.Border
+			preview.BorderColor3 = Theme.Border
+		end
+		repaint(state:Get(key))
+	end))
 
 	return picker
 end

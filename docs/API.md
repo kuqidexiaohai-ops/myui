@@ -1,0 +1,179 @@
+# MyUI API 参考（v0.5）
+
+> 单文件加载：`local Library = loadstring(game:HttpGet(LOADER))()`
+> 全部控件都写进 `Library.State`，`Library.Options[name]` 是它的代理。
+
+---
+
+## 窗口
+
+```lua
+local Window = Library:Window {
+    Title = "MyUI",                  -- string?
+    Name = "MyUI",                   -- ScreenGui 名字，string?
+    Size = UDim2.fromOffset(640, 460),
+    Position = UDim2.fromOffset(100, 100),  -- 默认居中
+    DisplayOrder = 100,
+    MinimizeKey = Enum.KeyCode.RightControl,
+}
+```
+
+| 方法 | 说明 |
+|---|---|
+| `Window:Tab(config)` | 建一个标签页，返回 Tab |
+| `Window:SelectTab(tab)` | 切换标签页（会关掉打开的浮层） |
+| `Window:Minimize()` | 隐藏/恢复窗口，返回当前是否隐藏 |
+| `Window:SetFocused(bool)` | 手动改聚焦态（标题栏变蓝） |
+| `Window:Destroy()` | 销毁窗口与所有连接 |
+
+---
+
+## Tab / Section
+
+```lua
+local Tab = Window:Tab { Name = "Combat", Tooltip = "可选" }
+local Sec = Tab:Section("Aimbot")   -- 传 nil 或 "" 就没有分组标题
+```
+
+Tab 也可以直接建控件（内部自动用一个无标题分组）：`Tab:Toggle{...}` / `Tab:Slider{...}` / `Tab:Dropdown{...}` / `Tab:Input{...}` / `Tab:Keybind{...}` / `Tab:Colorpicker{...}`。
+
+---
+
+## 控件
+
+所有控件都有：`GetValue()`、`SetValue(v)`、`OnChanged(fn)`（返回取消订阅函数）、`GetKey()`、`Destroy()`。
+`SetValue` 是**静默**的（不触发 `Callback`）；用户操作才触发 `Callback`。
+
+### Toggle
+
+```lua
+Sec:Toggle { Name = "aimbot.enabled", Text = "Enabled", Default = false,
+    Tooltip = "说明", Callback = function(v) end }
+```
+
+### Slider
+
+```lua
+Sec:Slider { Name = "aimbot.fov", Text = "FOV", Min = 0, Max = 360,
+    Default = 90, Rounding = 0,     -- Rounding = 小数位数
+    Callback = function(v) end }
+```
+越界值会被钳制到 `[Min, Max]`，并把值四舍五入到 `Rounding` 位。
+
+### Dropdown
+
+```lua
+Sec:Dropdown {
+    Name = "aimbot.target", Text = "Target",
+    Values = { "Head", "Torso", "Closest" },
+    Default = "Head",
+    Multi = false,
+    Searchable = false,
+    AllowNull = false,     -- 单选时是否允许再点一次取消
+    KeepOpen = false,      -- 单选后是否保持打开
+    Displayer = function(value) return tostring(value) end,
+    Callback = function(v) end,
+}
+```
+多选时 `GetValue()` 返回 `{ [value] = true }`。
+实现是虚拟列表：1000 项只创建约 12 个行实例。
+
+### Input
+
+```lua
+Sec:Input { Name = "esp.tag", Text = "Name Tag", Default = "player",
+    Placeholder = "输入…", Numeric = false, MaxLength = 16,
+    Finished = false,      -- true = 只在回车/失焦时触发 Callback
+    Callback = function(v) end }
+```
+
+### Keybind
+
+```lua
+local bind = Sec:Keybind { Name = "aimbot.key", Text = "Key",
+    Default = "RightControl", Mode = "Toggle",   -- Toggle / Hold / Always
+    Callback = function(pressed) end,
+    ChangedCallback = function(newKey) end }
+
+bind:GetState()   -- Hold 模式返回是否按住；Toggle 返回开关状态
+```
+键位以字符串保存：`"RightControl"` / `"F"` / `"MB1"` / `"MB2"`。
+
+### Colorpicker
+
+```lua
+Sec:Colorpicker { Name = "esp.color", Text = "Color",
+    Default = Color3.fromRGB(96, 205, 255),
+    Callback = function(color) end }
+```
+面板 = 饱和度/明度方块 + 色相条 + 预览；颜色会存档（序列化为 `Color3.fromRGB(...)`）。
+
+### Button
+
+```lua
+Sec:Button { Text = "执行", Tooltip = "说明", Callback = function() end }
+```
+
+---
+
+## 状态层
+
+```lua
+Library.Options["aimbot.fov"]            -- 读
+Library.Options["aimbot.fov"] = 120      -- 写（会触发控件 Callback）
+Library.State:Get("aimbot.fov")          -- 同上
+Library.State:Set("aimbot.fov", 120, true) -- 写但不触发 Callback
+Library.State:On("aimbot.fov", fn)       -- 监听，返回取消函数
+Library.State:Snapshot()                 -- 存档用快照（深拷贝）
+Library.State:Restore(values)            -- 静默恢复
+```
+
+> 没有 `Name` 的控件使用内部键，**不参与存档**。
+
+---
+
+## 主题
+
+```lua
+Library:GetTheme()                       -- "Dark"
+Library:Themes()                         -- { "Dark", "Light" }
+Library:SetTheme("Light")                -- 热切换：原地换调色板 + 通知所有窗口
+Library:RegisterTheme("Mine", { Bg = ..., Accent = ... })  -- 自定义
+```
+
+调色板键：`Bg BgTransparency Border BorderTransparency TitleBg TitleBgActive Panel
+Text TextMuted Accent AccentDim RowHover RowTransparency RowPress RowSelected
+Tab TabActive Separator Scrollbar`（完整清单见 `src/Themes/Dark.luau`）。
+
+> 新主题**必须提供与 Dark 相同的键**，否则切过去会有属性残留。
+
+---
+
+## 存档
+
+```lua
+local save = Library.SaveManager
+save:SetFolder("MyUI/configs")
+save:Save("pvp")        -- (ok, err)
+save:Load("pvp")
+save:List()             -- { "pvp", "legit" }
+save:Delete("pvp")
+save:SetAutoload("pvp") -- 下次启动自动加载
+save:LoadAutoload()
+save:BuildSection(tab)  -- 生成整套配置 UI（名字输入 + 保存/读取/删除/自动加载）
+```
+
+文件位置：执行器的 workspace 目录下的 `MyUI/configs/<名字>.luau`，格式是 Lua 字面量。
+
+---
+
+## 其他
+
+```lua
+Library.Version            -- "0.5.0"
+Library.Device.IsMobile()  -- 手机端为 true
+Library.Device.RowHeight() -- 手机 38 / 桌面 30
+Library.Device.Viewport()
+Library.Safe.LastError     -- 最近一次被捕获的回调错误（nil 表示没有）
+Library:Destroy()          -- 卸载整个 UI
+```

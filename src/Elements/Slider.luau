@@ -90,8 +90,7 @@ return function(card, config)
 	end
 
 	state:Define(key, {
-		Default = tonumber(config.Default) or minValue,
-		Save = config.Name ~= nil,
+		Default = tonumber(config.Default) or minValue,		Save = config.Name ~= nil,
 		Normalize = function(value)
 			value = tonumber(value) or minValue
 			if rounding > 0 then
@@ -170,6 +169,15 @@ return function(card, config)
 	function slider:Destroy()
 		card.Frame:Destroy()
 	end
+
+	card.Registry:Add(card.Window:OnTheme(function()
+		rail.BackgroundColor3 = Theme.AccentDim
+		fill.BackgroundColor3 = Theme.Accent
+		knob.BackgroundColor3 = Theme.Accent
+		label.TextColor3 = Theme.TextMuted
+		label.TextTransparency = Theme.TextMutedTransparency
+		render(state:Get(key))
+	end))
 
 	return slider
 end

@@ -6,16 +6,17 @@
     组成：
       State        所有控件的值都在这儿（存档 / 联动 / 反向驱动的基础）
       Options      兼容层：Library.Options[name] 读写等同于 State 读写
+      Theme        当前调色板（原地改写，所以能热切换）
       SaveManager  配置存档（writefile）
-      SaveCallback 用户回调统一保护（出错不会炸 UI）
-
-    用法见 example.luau
+      Safe         用户回调统一保护（出错不会炸 UI）
 ]]
 
 local Theme = require("./Theme")
+local ThemeManager = require("./Core/ThemeManager")
 local Tokens = require("./Tokens")
 local State = require("./Core/State")
 local Safe = require("./Core/Safe")
+local Device = require("./Core/Device")
 local Window = require("./Components/Window")
 local SaveManager = require("./Addons/SaveManager")
 local Version = require("./Version")
@@ -25,9 +26,11 @@ local state = State.new()
 local Library = {
 	Version = Version,
 	Theme = Theme,
+	ThemeManager = ThemeManager,
 	Tokens = Tokens,
 	State = state,
 	Safe = Safe,
+	Device = Device,
 	Windows = {},
 }
 
@@ -47,6 +50,31 @@ Library.Options = setmetatable({}, {
 
 function Library:SafeCallback(callback, ...)
 	return Safe.Call(callback, ...)
+end
+
+-- ===== 主题 =====
+-- 热切换：原地改写 palette → 通知每个窗口重新应用颜色（不重建 UI、不丢状态）
+function Library:SetTheme(name)
+	local ok, err = ThemeManager.Apply(name)
+	if not ok then
+		return false, err
+	end
+	for _, window in ipairs(self.Windows) do
+		window:RefreshTheme()
+	end
+	return true
+end
+
+function Library:RegisterTheme(name, palette)
+	return ThemeManager.Register(name, palette)
+end
+
+function Library:Themes()
+	return ThemeManager.Names()
+end
+
+function Library:GetTheme()
+	return ThemeManager.Current()
 end
 
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）

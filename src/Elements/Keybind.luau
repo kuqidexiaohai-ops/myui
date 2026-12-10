@@ -36,7 +36,7 @@ return function(card, config)
 		Parent = card.Slot,
 	})
 	Creator.Corner(button, Tokens.Radius)
-	Creator.Stroke(button, Theme.Border, Theme.BorderTransparency)
+	local stroke = Creator.Stroke(button, Theme.Border, Theme.BorderTransparency)
 
 	local label = Creator.New("TextLabel", {
 		Text = "…",
@@ -219,6 +219,14 @@ return function(card, config)
 	function keybind:Destroy()
 		card.Frame:Destroy()
 	end
+
+	card.Registry:Add(card.Window:OnTheme(function()
+		button.BackgroundColor3 = Theme.AccentDim
+		button.BackgroundTransparency = Theme.AccentDimTransparency
+		label.TextColor3 = Theme.Text
+		label.TextTransparency = Theme.TextTransparency
+		stroke.Color = Theme.Border
+	end))
 
 	return keybind
 end

@@ -5,6 +5,7 @@
 ]]
 
 local Creator = require("../Core/Creator")
+local Device = require("../Core/Device")
 local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
@@ -17,6 +18,8 @@ function Tab.new(window, config)
 	local self = setmetatable({}, Tab)
 	self.Window = window
 	self.Name = config.Name or "Tab"
+	self.Selected = false
+	self.Tooltip = config.Tooltip
 
 	self.Button = Creator.New("TextButton", {
 		Name = self.Name,
@@ -68,34 +71,45 @@ function Tab.new(window, config)
 		end
 	end)
 
+	if config.Tooltip then
+		local Tooltip = require("./Tooltip")
+		local detach = Tooltip.Attach(window, self.Button, config.Tooltip)
+		if detach then
+			window._reg:Add(detach)
+		end
+	end
+
+	window._reg:Add(window:OnTheme(function()
+		self:SetSelected(self.Selected, true)
+	end))
+
 	self:SetSelected(false)
 	return self
 end
 
-function Tab:SetSelected(selected)
+function Tab:SetSelected(selected, force)
+	if self.Selected == selected and not force then
+		return
+	end
+	self.Selected = selected
+
 	if selected then
 		self.Button.TextColor3 = Theme.Text
-		Motion.To(self.Button, {
-			BackgroundColor3 = Theme.TabActive,
-			BackgroundTransparency = Theme.TabActiveTransparency,
-		})
+		self.Button.BackgroundColor3 = Theme.TabActive
+		self.Button.BackgroundTransparency = Theme.TabActiveTransparency
 		self.Container.Visible = true
 	else
 		self.Button.TextColor3 = Theme.TextMuted
-		Motion.To(self.Button, {
-			BackgroundColor3 = Theme.Tab,
-			BackgroundTransparency = Theme.TabTransparency,
-		})
+		self.Button.BackgroundColor3 = Theme.Tab
+		self.Button.BackgroundTransparency = Theme.TabTransparency
 		self.Container.Visible = false
 	end
 end
 
--- 分组
 function Tab:Section(title)
 	return Section.new(self, title)
 end
 
--- 不建分组时的快捷写法（自动用一个无标题分组）
 function Tab:_flat()
 	if not self._flatSection then
 		self._flatSection = Section.new(self, nil)
@@ -125,10 +139,6 @@ end
 
 function Tab:Colorpicker(config)
 	return self:_flat():Colorpicker(config)
-end
-
-function Tab:Button(config)
-	return self:_flat():Button(config)
 end
 
 return Tab

@@ -291,6 +291,39 @@ check("销毁清理", function()
 	assert(Window.Destroyed == true)
 end)
 
+check("主题热切换", function()
+	local window = Library:Window { Title = "ThemeTest", Size = UDim2.fromOffset(400, 300) }
+	local darkText = Library.Theme.Text
+
+	local ok, err = Library:SetTheme("Light")
+	assert(ok, "切换失败: " .. tostring(err))
+	assert(Library:GetTheme() == "Light")
+	assert(Library.Theme.Text ~= darkText, "调色板没变")
+	assert(window.Title.TextColor3 == Library.Theme.Text, "窗口标题没重新应用主题")
+	assert(#Library:Themes() == 2, "主题数量不对")
+
+	assert(Library:SetTheme("Dark"), "切回失败")
+	assert(Library.Theme.Text == darkText, "没切回深色")
+	window:Destroy()
+end)
+
+check("Tooltip 挂载", function()
+	local window = Library:Window { Title = "TipTest", Size = UDim2.fromOffset(400, 300) }
+	local tab = window:Tab { Name = "T" }
+	local toggle = tab:Toggle { Text = "带提示", Tooltip = "这是一段提示文字" }
+	assert(toggle ~= nil, "创建失败")
+	toggle:SetValue(true)
+	assert(Library.Options[toggle:GetKey()] == true, "值没写进 State")
+	window:Destroy()
+end)
+
+check("手机端适配工具", function()
+	assert(Library.Device.IsMobile() == false, "测试环境应识别为桌面")
+	assert(Library.Device.RowHeight() == Library.Tokens.RowHeight, "桌面行高不对")
+	local size = Library.Device.DefaultWindowSize()
+	assert(size.X and size.X.Offset == 640, "桌面默认宽度不对")
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
@@ -301,7 +334,6 @@ check("整个过程没有静默的内部错误", function()
 	assert(Library.Safe ~= nil, "没有暴露 Safe")
 	assert(Library.Safe.LastError == nil, "内部出错被吞了: " .. tostring(Library.Safe.LastError))
 end)
-
 print("")
 if #failures == 0 then
 	print("SMOKE OK")

@@ -5,17 +5,18 @@
 ]]
 
 local Creator = require("../Core/Creator")
+local Device = require("../Core/Device")
 local Motion = require("../Core/Motion")
 local Safe = require("../Core/Safe")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
-return function(parent, config, registry)
+return function(parent, config, registry, window)
 	local button = { Type = "Button" }
 
 	local frame = Creator.New("TextButton", {
 		Name = "Button",
-		Size = UDim2.new(1, 0, 0, Tokens.RowHeight),
+		Size = UDim2.new(1, 0, 0, Device.RowHeight()),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
@@ -30,7 +31,7 @@ return function(parent, config, registry)
 	button.Frame = frame
 
 	Creator.Corner(frame, Tokens.Radius)
-	Creator.Stroke(frame, Theme.Border, Theme.BorderTransparency, Tokens.Border)
+	local stroke = Creator.Stroke(frame, Theme.Border, Theme.BorderTransparency, Tokens.Border)
 
 	if registry then
 		registry:Connect(frame.MouseEnter, function()
@@ -54,6 +55,22 @@ return function(parent, config, registry)
 
 	function button:Destroy()
 		frame:Destroy()
+	end
+
+	if window then
+		registry:Add(window:OnTheme(function()
+			frame.TextColor3 = Theme.Text
+			frame.BackgroundColor3 = Theme.AccentDim
+			frame.BackgroundTransparency = Theme.AccentDimTransparency
+			stroke.Color = Theme.Border
+		end))
+
+		if config.Tooltip then
+			local detach = require("../Components/Tooltip").Attach(window, frame, config.Tooltip)
+			if detach then
+				registry:Add(detach)
+			end
+		end
 	end
 
 	return button
