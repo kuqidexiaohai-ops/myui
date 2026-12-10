@@ -121,6 +121,50 @@ python tests/run_smoke.py    # 15 项冒烟测试（需 luau.exe，脚本里有�
 
 测试跑的是 `tests/mock.luau` 里的假 Roblox 环境：能抓 nil 索引、require 顺序、拼写错误、状态逻辑，**但不能替代真机看效果**。
 
+## 发布到 GitHub（拿到别人能用的链接）
+
+仓库已经在本地初始化并提交好了（分支 `main`，2 个提交）。你只需要建远端再推一次：
+
+**1. 建空仓库**：打开 https://github.com/new
+- Repository name 填 `myui`
+- 选 **Public**（Private 的 raw 链接需要 token，执行器用不了）
+- **不要**勾 Add a README / .gitignore / license
+
+**2. 推送**（Git Credential Manager 会弹浏览器登录，登录一次即可）
+
+```powershell
+cd "D:\Example ui\MyUI"
+git remote add origin https://github.com/你的用户名/myui.git
+git push -u origin main
+```
+
+**3. 拿原始链接**
+
+```
+https://raw.githubusercontent.com/你的用户名/myui/main/dist/MyUI.luau
+```
+
+**4. 改 `loader.luau` 顶部三行**
+
+```lua
+local USER = "你的用户名"
+local REPO = "myui"
+local BRANCH = "main"
+```
+
+然后整段复制 `loader.luau` 进执行器执行。
+
+**以后更新**（改完 src 一行就发版）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File publish.ps1 "改了开关颜色"
+```
+
+> 缓存提醒：`raw.githubusercontent.com` 有约 5 分钟缓存，链接后加 `?t=时间戳` 即可绕过；
+> 正式发布更推荐 `https://cdn.jsdelivr.net/gh/用户名/myui@v0.1.0/dist/MyUI.luau`（tag 固定、永久缓存、国内可通）。
+
+
+
 ## 下一步
 
 1. `Dropdown`（虚拟化 + 搜索）—— 全库最容易翻车、也最能证明性能的组件
