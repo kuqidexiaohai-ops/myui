@@ -14,7 +14,7 @@
     关闭：点窗口右上角 ×，或执行 Library:Destroy()
 ]]
 
-local Library = loadstring(game:HttpGet("http://127.0.0.1:8088/dist/MyUI.luau?t=" .. os.time()))()
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/dist/MyUI.luau?t=" .. os.time()))()
 
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,

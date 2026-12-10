@@ -11,9 +11,9 @@
     每一步都会打印结果，不会"没反应"——失败时你会看到是哪一步、什么错。
 ]]
 
-local USER = "YOUR_GITHUB_NAME" -- ← 改这里
-local REPO = "myui" -- ← 改这里（仓库名）
-local BRANCH = "main" -- ← 改这里（main 或 master）
+local USER = "kuqidexiaohai-ops" -- ← 你的 GitHub 用户名
+local REPO = "myui" -- ← 仓库名
+local BRANCH = "main" -- ← 分支（main 或 master）
 local BUST = "?t=" .. os.time() -- 破缓存
 
 local MIRRORS = {
