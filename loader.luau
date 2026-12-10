@@ -1,34 +1,39 @@
 --!nocheck
 --[[
-    MyUI Loader · 带镜像、带日志的加载器
+    MyUI Loader · 永远拿到最新版
     ─────────────────────────────────────────────
-    只改下面 3 行（你的 GitHub 用户名 / 仓库名 / 分支），然后整段复制进执行器。
+    为什么这么写：
+      jsDelivr 的 @main 分支地址会被 CDN 缓存（实测可以落后好几个版本，
+      purge 也不一定生效）；而「带提交 SHA 的地址」是不可变缓存，永远正确。
+      所以这里先用 GitHub API 查最新提交，再拉那个提交的固定地址。
 
-    它会按顺序尝试：
-      1. jsDelivr（CDN，国内可通，适合正式发布）
-      2. raw.githubusercontent（GitHub 原始文件，适合开发期）
-      3. 本地 http 服务器（有就试，没有就跳过）
-    每一步都会打印结果，不会"没反应"——失败时你会看到是哪一步、什么错。
+    顺序：
+      1. GitHub API → 最新 commit sha
+      2. jsDelivr@<sha>   （快、国内可通、永久正确）
+      3. jsDelivr@main    （API 挂了时的兜底）
+      4. GitHub Raw       （再兜底）
+      5. 本地 8088        （开发用）
+    每一步都会打印结果，不会"没反应"。
 ]]
 
-local USER = "kuqidexiaohai-ops" -- ← 你的 GitHub 用户名
-local REPO = "myui" -- ← 仓库名
-local BRANCH = "main" -- ← 分支（main 或 master）
--- 缓存说明：jsDelivr 由 publish.ps1 自动 purge，推完立刻生效；
---           GitHub Raw 按路径缓存约 5 分钟，?t= 不一定能绕过。
-local BUST = "?t=" .. os.time() -- 破缓存
+local USER = "kuqidexiaohai-ops"
+local REPO = "myui"
+local BRANCH = "main"
 
-local MIRRORS = {
-	{ name = "jsDelivr", url = ("https://cdn.jsdelivr.net/gh/%s/%s@%s/dist/MyUI.luau%s"):format(USER, REPO, BRANCH, BUST) },
-	{ name = "GitHub Raw", url = ("https://raw.githubusercontent.com/%s/%s/%s/dist/MyUI.luau%s"):format(USER, REPO, BRANCH, BUST) },
-	{ name = "localhost", url = "http://127.0.0.1:8088/dist/MyUI.luau" .. BUST },
-}
+local API_URL = ("https://api.github.com/repos/%s/%s/commits/%s"):format(USER, REPO, BRANCH)
+
+local function cdnUrl(revision)
+	return ("https://cdn.jsdelivr.net/gh/%s/%s@%s/dist/MyUI.luau"):format(USER, REPO, revision)
+end
+
+local function rawUrl()
+	return ("https://raw.githubusercontent.com/%s/%s/%s/dist/MyUI.luau"):format(USER, REPO, BRANCH)
+end
 
 local function say(message)
 	print("[MyUI] " .. message)
 end
 
--- 执行器环境里找函数
 local function globalFn(name)
 	local ok, fn = pcall(function()
 		return _G[name]
@@ -45,34 +50,32 @@ local function globalFn(name)
 	return nil
 end
 
--- 三种下载方式，谁通用谁
-local function download(url)
+-- 三种下载方式，按可用性依次尝试；minLength 用来区分"内容不对"和"网络失败"
+local function download(url, minLength)
+	local minimum = minLength or 1000
 	local errors = {}
 
-	-- 1) game:HttpGet（最通用）
 	local ok, body = pcall(function()
 		return game:HttpGet(url)
 	end)
-	if ok and type(body) == "string" and #body > 1000 then
+	if ok and type(body) == "string" and #body >= minimum then
 		return body
 	end
 	table.insert(errors, "HttpGet: " .. (ok and ("内容过短 " .. tostring(body and #body)) or tostring(body)))
 
-	-- 2) request / http_request（部分执行器只给这个）
 	local requestFn = globalFn("request") or globalFn("http_request") or globalFn("httprequest")
 	if requestFn then
 		local ok2, response = pcall(requestFn, { Url = url, Method = "GET" })
-		if ok2 and type(response) == "table" and response.Body and #response.Body > 1000 then
+		if ok2 and type(response) == "table" and response.Body and #response.Body >= minimum then
 			return response.Body
 		end
 		table.insert(errors, "request: " .. tostring(response))
 	end
 
-	-- 3) httpget 变体
 	local httpFn = globalFn("httpget") or globalFn("HttpGet") or globalFn("http_get")
 	if httpFn then
 		local ok3, body3 = pcall(httpFn, url)
-		if ok3 and type(body3) == "string" and #body3 > 1000 then
+		if ok3 and type(body3) == "string" and #body3 >= minimum then
 			return body3
 		end
 		table.insert(errors, "httpget: " .. tostring(body3))
@@ -82,14 +85,42 @@ local function download(url)
 end
 
 if type(loadstring) ~= "function" then
-	return warn("[MyUI] 你的执行器没有 loadstring，无法加载")
+	return warn("[MyUI] 执行器没有 loadstring，无法加载")
 end
 
-local source, lastErrors
+-- ===== 1. 查最新提交 =====
+local commit
+local apiBody = download(API_URL, 40)
+if apiBody then
+	commit = string.match(apiBody, '"sha"%s*:%s*"(%x+)"')
+end
 
-for _, mirror in ipairs(MIRRORS) do
+if commit then
+	say(("最新提交 %s"):format(string.sub(commit, 1, 7)))
+else
+	say("查不到最新提交（API 失败/限流），退回分支地址")
+end
+
+-- ===== 2. 组装镜像 =====
+local mirrors = {}
+
+if commit then
+	mirrors[#mirrors + 1] = {
+		name = "jsDelivr@" .. string.sub(commit, 1, 7),
+		url = cdnUrl(commit),
+	}
+end
+mirrors[#mirrors + 1] = { name = "jsDelivr@main", url = cdnUrl(BRANCH) }
+mirrors[#mirrors + 1] = { name = "GitHub Raw", url = rawUrl() .. "?t=" .. os.time() }
+mirrors[#mirrors + 1] = { name = "localhost", url = "http://127.0.0.1:8088/dist/MyUI.luau" }
+
+-- ===== 3. 拉取 =====
+local source
+local lastErrors
+
+for _, mirror in ipairs(mirrors) do
 	say(("尝试 %s …"):format(mirror.name))
-	local body, errors = download(mirror.url)
+	local body, errors = download(mirror.url, 1000)
 	if body then
 		source = body
 		say(("✓ %s 成功，%d 字节"):format(mirror.name, #body))
@@ -103,10 +134,10 @@ for _, mirror in ipairs(MIRRORS) do
 end
 
 if not source then
-	warn("[MyUI] 全部镜像都失败。常见原因：")
-	warn("  1. 执行器只允许 https（本地 http://127.0.0.1 会被拦）")
-	warn("  2. 仓库还是私有 / 分支名不是 main")
-	warn("  3. 文件路径不对（必须是 dist/MyUI.luau）")
+	warn("[MyUI] 全部镜像都失败。检查：")
+	warn("  1. 仓库是否公开、分支是否是 " .. BRANCH)
+	warn("  2. 执行器是否允许 https 请求")
+	warn("  3. dist/MyUI.luau 是否已提交")
 	if lastErrors then
 		for _, message in ipairs(lastErrors) do
 			warn("  " .. message)
@@ -115,6 +146,7 @@ if not source then
 	return
 end
 
+-- ===== 4. 执行 =====
 local chunk, compileError = loadstring(source, "=MyUI")
 if not chunk then
 	return warn("[MyUI] 编译失败：" .. tostring(compileError))
@@ -125,5 +157,5 @@ if not ok then
 	return warn("[MyUI] 运行时报错：" .. tostring(result))
 end
 
-say("✓ 加载完成，版本 " .. tostring(result and result.Version))
+say(("✓ 加载完成 v%s"):format(tostring(result and result.Version)))
 return result

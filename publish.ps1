@@ -1,4 +1,4 @@
-﻿# 一键发布：构建 → 提交 → 推送 → 刷新 CDN → 打印可执行链接
+﻿# 一键发布：构建 → 提交 → 推送 → 打印固定版本链接
 # 用法：powershell -ExecutionPolicy Bypass -File publish.ps1 "改了开关颜色"
 
 param(
@@ -11,17 +11,18 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
-Write-Host "==> 1/4 构建" -ForegroundColor Cyan
+Write-Host "==> 1/3 构建" -ForegroundColor Cyan
 python build\bundle.py
 
 $version = (Select-String -Path "src\Version.luau" -Pattern '"([^"]+)"').Matches.Groups[1].Value
 
 $status = git status --porcelain
 if ($status) {
-    Write-Host "==> 2/4 提交" -ForegroundColor Cyan
+    Write-Host "==> 2/3 提交" -ForegroundColor Cyan
     git add -A
     git commit -m $Message | Out-Null
-    Write-Host "==> 3/4 推送" -ForegroundColor Cyan
+
+    Write-Host "==> 3/3 推送" -ForegroundColor Cyan
     # git 把进度写到 stderr，PS 5.1 在 Stop 模式下会当成错误中断，这里临时放宽
     $ErrorActionPreference = "Continue"
     git push 2>&1 | Out-String | Write-Host
@@ -30,29 +31,22 @@ if ($status) {
         throw "git push 失败（检查网络/凭据）"
     }
 } else {
-    Write-Host "==> 2/4 没有代码改动，跳过提交" -ForegroundColor Yellow
+    Write-Host "==> 2/3 没有代码改动，跳过提交" -ForegroundColor Yellow
 }
 
 $sha = (git rev-parse HEAD).Trim()
-
-Write-Host "==> 4/4 刷新 jsDelivr 缓存" -ForegroundColor Cyan
-try {
-    $purge = "https://purge.jsdelivr.net/gh/$User/$Repo@$Branch/dist/MyUI.luau"
-    Invoke-RestMethod -Uri $purge -Method GET -TimeoutSec 30 | Out-Null
-    Write-Host "    已刷新" -ForegroundColor DarkGray
-} catch {
-    Write-Host "    刷新失败（不影响使用，只是可能要等几分钟）" -ForegroundColor Yellow
-}
+$short = $sha.Substring(0, 7)
 
 Write-Host ""
-Write-Host "================ 可执行链接 ================" -ForegroundColor Green
-Write-Host "版本: v$version   提交: $($sha.Substring(0,7))"
+Write-Host "================ 链接 ================" -ForegroundColor Green
+Write-Host "版本: v$version   提交: $short"
 Write-Host ""
-Write-Host "【日常用】jsDelivr（快，国内可通，已刷新）"
-Write-Host "https://cdn.jsdelivr.net/gh/$User/$Repo@$Branch/dist/MyUI.luau" -ForegroundColor White
+Write-Host "【推荐】用 loader（自动取最新提交，永远最新）"
+Write-Host "loadstring(game:HttpGet(`"https://raw.githubusercontent.com/$User/$Repo/$Branch/loader.luau`"))()" -ForegroundColor White
 Write-Host ""
-Write-Host "【立刻生效】固定到本次提交（GitHub 分支缓存约 5 分钟）"
-Write-Host "https://raw.githubusercontent.com/$User/$Repo/$sha/dist/MyUI.luau" -ForegroundColor White
+Write-Host "【固定到本次提交】不可变，永远正确（排查没变化时用这个）"
+Write-Host "https://cdn.jsdelivr.net/gh/$User/$Repo@$sha/dist/MyUI.luau" -ForegroundColor White
+Write-Host "https://raw.githubusercontent.com/$User/$Repo/$sha/dist/MyUI.luau" -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "执行器里：loadstring(game:HttpGet('上面任意一条'))()" -ForegroundColor DarkGray
-Write-Host "============================================" -ForegroundColor Green
+Write-Host "注意：不要用 cdn.jsdelivr.net/...@main/... ，分支地址会被 CDN 缓存，可能落后好几个版本。" -ForegroundColor Yellow
+Write-Host "======================================" -ForegroundColor Green

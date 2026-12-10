@@ -7,9 +7,8 @@
     关闭：点窗口右上角 ×，或执行 Library:Destroy()
 ]]
 
-local SOURCE = "https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@main/dist/MyUI.luau"
-
-local Library = loadstring(game:HttpGet(SOURCE))()
+-- 用 loader 加载：它会自动查最新提交，永远拿到最新版（绕过 CDN 分支缓存）
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/loader.luau"))()
 print("[MyUI] 库已加载 v" .. Library.Version)
 
 local Window = Library:Window {
