@@ -160,8 +160,11 @@ local BRANCH = "main"
 powershell -ExecutionPolicy Bypass -File publish.ps1 "改了开关颜色"
 ```
 
-> 缓存提醒：`raw.githubusercontent.com` 有约 5 分钟缓存，链接后加 `?t=时间戳` 即可绕过；
-> 正式发布更推荐 `https://cdn.jsdelivr.net/gh/用户名/myui@v0.1.0/dist/MyUI.luau`（tag 固定、永久缓存、国内可通）。
+> 缓存实情（实测过的，不是猜的）：
+> - `jsDelivr` 由 `publish.ps1` 自动调用 purge 接口刷新，**推完立刻生效**，推荐日常用。
+> - `raw.githubusercontent.com` 按路径缓存约 **5 分钟**，加 `?t=` 也**不一定**能绕过（实测无效），要立刻生效就用「固定到提交」的链接：
+>   `https://raw.githubusercontent.com/用户名/myui/<提交SHA>/dist/MyUI.luau`
+> - `publish.ps1` 每次结束会把这两条链接都打印出来，复制即可。
 
 
 

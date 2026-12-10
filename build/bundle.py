@@ -22,7 +22,17 @@ SRC = ROOT / "src"
 DIST = ROOT / "dist"
 OUT = DIST / "MyUI.luau"
 
-VERSION = "0.1.0"
+
+def read_version() -> str:
+    """版本号唯一来源：src/Version.luau，避免出现三个地方对不上（Fluent 的老毛病）。"""
+    path = SRC / "Version.luau"
+    if not path.exists():
+        return "0.0.0"
+    match = re.search(r'"([^"]+)"', path.read_text(encoding="utf-8"))
+    return match.group(1) if match else "0.0.0"
+
+
+VERSION = read_version()
 
 REQUIRE_RE = re.compile(r"""require\(\s*(["'])([^"']+)\1\s*\)""")
 

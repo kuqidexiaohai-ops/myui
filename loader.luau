@@ -14,6 +14,8 @@
 local USER = "kuqidexiaohai-ops" -- ← 你的 GitHub 用户名
 local REPO = "myui" -- ← 仓库名
 local BRANCH = "main" -- ← 分支（main 或 master）
+-- 缓存说明：jsDelivr 由 publish.ps1 自动 purge，推完立刻生效；
+--           GitHub Raw 按路径缓存约 5 分钟，?t= 不一定能绕过。
 local BUST = "?t=" .. os.time() -- 破缓存
 
 local MIRRORS = {

@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.1.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-10 09:12 UTC
-    模块数量: 16
+    MyUI v0.2.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-10 09:13 UTC
+    模块数量: 17
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -36,7 +36,7 @@ local Tokens = __require(16)
 local Window = __require(6)
 
 local Library = {
-	Version = "0.2.0",
+	Version = __require(17),
 	Theme = Theme,
 	Tokens = Tokens,
 	Options = {},
@@ -2118,6 +2118,12 @@ return {
 	Anim = 0.14,
 	AnimFast = 0.08,
 }
+end
+
+__M[17] = function() --[[ Version ]]
+--!nocheck
+-- 唯一版本号来源：改这里，打包器会自动写进产物头部
+return "0.2.0"
 end
 
 return __require(1)
