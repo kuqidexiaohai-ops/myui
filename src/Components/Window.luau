@@ -281,9 +281,12 @@ function Window:SelectTab(tab)
 	if self.CurrentTab == tab then
 		return
 	end
-	-- 切 Tab 时把开着的下拉关掉，否则它会浮在旧内容上
+	-- 切 Tab 时把开着的浮层关掉，否则它会浮在旧内容上
 	if self._activeDropdown then
 		self._activeDropdown:Close()
+	end
+	if self._activeColorpicker then
+		self._activeColorpicker:Close()
 	end
 	if self.CurrentTab then
 		self.CurrentTab:SetSelected(false)

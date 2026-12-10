@@ -115,6 +115,18 @@ function Tab:Dropdown(config)
 	return self:_flat():Dropdown(config)
 end
 
+function Tab:Input(config)
+	return self:_flat():Input(config)
+end
+
+function Tab:Keybind(config)
+	return self:_flat():Keybind(config)
+end
+
+function Tab:Colorpicker(config)
+	return self:_flat():Colorpicker(config)
+end
+
 function Tab:Button(config)
 	return self:_flat():Button(config)
 end

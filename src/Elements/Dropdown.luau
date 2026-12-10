@@ -472,6 +472,9 @@ return function(card, config)
 		if window._activeDropdown and window._activeDropdown ~= dropdown then
 			window._activeDropdown:Close()
 		end
+		if window._activeColorpicker then
+			window._activeColorpicker:Close()
+		end
 
 		buildPanel()
 		opened = true

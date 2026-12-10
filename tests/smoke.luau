@@ -150,6 +150,41 @@ check("多选", function()
 	assert(value.bravo == true and value.charlie == true and value.alpha == nil, "多选 SetValue 错误")
 end)
 
+-- ===== 新控件 =====
+check("Input：长度与数字过滤", function()
+	local name = Section:Input { Name = "a.name", Text = "Name", Default = "hello", MaxLength = 8 }
+	assert(Library.Options["a.name"] == "hello", "初值错误")
+
+	name:SetValue("1234567890")
+	assert(#Library.Options["a.name"] == 8, "MaxLength 失效: " .. tostring(#Library.Options["a.name"]))
+
+	local numeric = Section:Input { Text = "Num", Default = "1", Numeric = true }
+	numeric:SetValue("a1b2c3")
+	assert(numeric:GetValue() == "123", "数字过滤失效: " .. tostring(numeric:GetValue()))
+end)
+
+check("Keybind：键位读写与状态", function()
+	local keybind = Section:Keybind { Name = "a.key", Text = "Key", Default = "RightControl", Mode = "Toggle" }
+	assert(Library.Options["a.key"] == "RightControl", "初值错误")
+
+	keybind:SetValue("MB2")
+	assert(Library.Options["a.key"] == "MB2", "SetValue 失效")
+	assert(keybind:GetState() == false, "Toggle 初始状态应为 false")
+end)
+
+check("Colorpicker：颜色读写", function()
+	local picker = Section:Colorpicker {
+		Name = "a.color",
+		Text = "Color",
+		Default = Color3.fromRGB(96, 205, 255),
+	}
+	assert(picker:GetValue() ~= nil, "没有初始颜色")
+
+	picker:SetValue(Color3.fromRGB(255, 0, 0))
+	local color = picker:GetValue()
+	assert(color.R > 0.9 and color.G < 0.1, "颜色设置失败")
+end)
+
 -- ===== 状态层 =====
 check("State：归一化 / 监听 / 静默", function()
 	local state = Library.State
@@ -260,6 +295,11 @@ check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
 	assert(#second.Windows == 0, "热重载后旧窗口未清理")
+end)
+
+check("整个过程没有静默的内部错误", function()
+	assert(Library.Safe ~= nil, "没有暴露 Safe")
+	assert(Library.Safe.LastError == nil, "内部出错被吞了: " .. tostring(Library.Safe.LastError))
 end)
 
 print("")

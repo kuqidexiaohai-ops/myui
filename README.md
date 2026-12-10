@@ -1,4 +1,4 @@
-# MyUI v0.3
+# MyUI v0.4
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -10,12 +10,12 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**66.6 KB**，单文件 |
-| 模块 | 21 个（`src/` 下，可读可改） |
+| 产物 | `dist/MyUI.luau`，**86.0 KB**，单文件 |
+| 模块 | 24 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
-| 已实现 | Window（拖动/聚焦/最小化键/关闭）、Tab、Section、Card、Toggle、Slider、**Dropdown**（虚拟化+搜索+多选）、Button |
+| 控件 | Toggle、Slider、**Dropdown**（虚拟化+搜索+多选）、Button、**Input**、**Keybind**、**Colorpicker** |
 | 框架层 | **State**（状态层）、**Options 代理**、**SaveManager**（存档）、**SafeCallback**（回调保护） |
-| 未实现 | Input、Keybind、Colorpicker、Tooltip、主题热切换 |
+| 未实现 | Tooltip、主题热切换、类型定义 |
 
 ## 快速开始
 

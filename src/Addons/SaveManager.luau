@@ -14,9 +14,6 @@
 
 local Env = require("../Core/Env")
 local Serializer = require("../Core/Serializer")
-local Creator = require("../Core/Creator")
-local Theme = require("../Theme")
-local Tokens = require("../Tokens")
 
 local SaveManager = {}
 SaveManager.__index = SaveManager
@@ -211,22 +208,11 @@ end
 function SaveManager:BuildSection(tab)
 	local section = tab:Section("Configs")
 
-	local nameCard = section:Card({ Text = "配置名" })
-	local box = Creator.New("TextBox", {
-		Size = UDim2.fromOffset(160, 22),
-		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = Theme.AccentDimTransparency,
-		BorderSizePixel = 0,
-		FontFace = Creator.Font(),
-		TextSize = Tokens.FontSizeSmall,
-		TextColor3 = Theme.Text,
-		ClearTextOnFocus = false,
-		PlaceholderText = "default",
-		PlaceholderColor3 = Theme.TextMuted,
-		Text = "default",
-		Parent = nameCard.Slot,
-	})
-	Creator.Stroke(box, Theme.Border, Theme.BorderTransparency)
+	local nameInput = section:Input {
+		Text = "配置名",
+		Default = "default",
+		Placeholder = "default",
+	}
 
 	local list = section:Dropdown { Text = "已有配置", Values = {} }
 
@@ -239,14 +225,15 @@ function SaveManager:BuildSection(tab)
 	end
 
 	local function currentName()
-		return list:GetValue() or box.Text
+		return list:GetValue() or nameInput:GetValue()
 	end
 
 	section:Button {
 		Text = "保存",
 		Callback = function()
-			local ok, err = self:Save(box.Text)
-			print(ok and ("[MyUI] 已保存: " .. box.Text) or ("[MyUI] 保存失败: " .. tostring(err)))
+			local name = nameInput:GetValue()
+			local ok, err = self:Save(name)
+			print(ok and ("[MyUI] 已保存: " .. name) or ("[MyUI] 保存失败: " .. tostring(err)))
 			refresh()
 		end,
 	}

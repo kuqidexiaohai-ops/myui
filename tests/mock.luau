@@ -54,6 +54,52 @@ C3.__index = C3
 function C3.new(r, g, b)
 	return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, C3)
 end
+
+function C3:ToHSV()
+	local r, g, b = self.R, self.G, self.B
+	local maxValue = math.max(r, g, b)
+	local minValue = math.min(r, g, b)
+	local delta = maxValue - minValue
+
+	local h, s = 0, 0
+	if maxValue > 0 then
+		s = delta / maxValue
+	end
+	if delta > 0 then
+		if maxValue == r then
+			h = ((g - b) / delta) % 6
+		elseif maxValue == g then
+			h = ((b - r) / delta) + 2
+		else
+			h = ((r - g) / delta) + 4
+		end
+		h = h / 6
+	end
+	return h, s, maxValue
+end
+
+local function fromHSV(h, s, v)
+	h = (h % 1) * 6
+	local c = v * s
+	local x = c * (1 - math.abs((h % 2) - 1))
+	local m = v - c
+	local r, g, b
+	if h < 1 then
+		r, g, b = c, x, 0
+	elseif h < 2 then
+		r, g, b = x, c, 0
+	elseif h < 3 then
+		r, g, b = 0, c, x
+	elseif h < 4 then
+		r, g, b = 0, x, c
+	elseif h < 5 then
+		r, g, b = x, 0, c
+	else
+		r, g, b = c, 0, x
+	end
+	return C3.new(r + m, g + m, b + m)
+end
+
 Color3 = {
 	new = C3.new,
 	fromRGB = function(r, g, b)
@@ -62,6 +108,7 @@ Color3 = {
 	fromHex = function(hex)
 		return C3.new(0.5, 0.5, 0.5)
 	end,
+	fromHSV = fromHSV,
 }
 
 -- ===== Enum（任意字段都返回一个 item 表）=====
@@ -91,6 +138,16 @@ local function newSignal()
 			fn(...)
 		end
 	end
+	function signal:Once(fn)
+		local connection
+		connection = self:Connect(function(...)
+			if connection and connection.Connected then
+				connection:Disconnect()
+			end
+			fn(...)
+		end)
+		return connection
+	end
 	return signal
 end
 
@@ -105,6 +162,7 @@ local EVENTS = {
 	InputBegan = true,
 	InputChanged = true,
 	InputEnded = true,
+	FocusLost = true,
 	TouchTap = true,
 	Activated = true,
 	Changed = true,
@@ -278,6 +336,12 @@ local UserInputService = {
 	GetFocusedTextBox = function()
 		return nil
 	end,
+	IsKeyDown = function()
+		return false
+	end,
+	IsMouseButtonPressed = function()
+		return false
+	end,
 	TouchEnabled = false,
 	MouseEnabled = true,
 	KeyboardEnabled = true,
@@ -319,6 +383,14 @@ Font = {
 		return { EnumType = enumItem }
 	end,
 }
+
+function warn(...)
+	local parts = {}
+	for index = 1, select("#", ...) do
+		parts[index] = tostring(select(index, ...))
+	end
+	print("[warn] " .. table.concat(parts, " "))
+end
 
 TweenInfo = { new = function(...) return { ... } end }
 NumberSequence = { new = function(...) return { ... } end }

@@ -78,6 +78,21 @@ function Section:Dropdown(config)
 	return require("../Elements/Dropdown")(card, config)
 end
 
+function Section:Input(config)
+	local card = self:Card(config)
+	return require("../Elements/Input")(card, config)
+end
+
+function Section:Keybind(config)
+	local card = self:Card(config)
+	return require("../Elements/Keybind")(card, config)
+end
+
+function Section:Colorpicker(config)
+	local card = self:Card(config)
+	return require("../Elements/Colorpicker")(card, config)
+end
+
 function Section:Button(config)
 	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg)
 end

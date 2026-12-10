@@ -27,6 +27,7 @@ local Library = {
 	Theme = Theme,
 	Tokens = Tokens,
 	State = state,
+	Safe = Safe,
 	Windows = {},
 }
 

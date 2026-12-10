@@ -29,6 +29,13 @@ local function encodeValue(value, depth)
 		return tostring(value)
 	end
 
+	if kind == "Color3" then
+		local r = math.floor(value.R * 255 + 0.5)
+		local g = math.floor(value.G * 255 + 0.5)
+		local b = math.floor(value.B * 255 + 0.5)
+		return string.format("Color3.fromRGB(%d,%d,%d)", r, g, b)
+	end
+
 	if kind == "table" then
 		depth = depth or 0
 		if depth > 8 then

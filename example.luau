@@ -1,6 +1,6 @@
 --!nocheck
 --[[
-    MyUI 使用示例（v0.3 · 状态层 + 存档）
+    MyUI 使用示例（v0.4 · 全部控件 + 状态层 + 存档）
     ─────────────────────────────────────────────
     直接整段复制进执行器即可，不需要别的文件。
 
@@ -14,7 +14,7 @@ print("[MyUI] 库已加载 v" .. Library.Version)
 
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
-	Size = UDim2.fromOffset(620, 440),
+	Size = UDim2.fromOffset(640, 460),
 }
 
 -- ===== Tab 1：Combat =====
@@ -30,15 +30,22 @@ Aimbot:Toggle {
 	end,
 }
 
+Aimbot:Keybind {
+	Name = "aimbot.key",
+	Text = "Toggle Key",
+	Default = "RightControl",
+	Mode = "Toggle",
+	Callback = function(state)
+		print("[MyUI] 按键触发，状态 =", state)
+	end,
+}
+
 Aimbot:Slider {
 	Name = "aimbot.fov",
 	Text = "FOV",
 	Min = 0,
 	Max = 360,
 	Default = 90,
-	Callback = function(value)
-		print("[MyUI] fov =", value)
-	end,
 }
 
 Aimbot:Dropdown {
@@ -63,6 +70,27 @@ local Esp = Visuals:Section("ESP")
 Esp:Toggle { Name = "esp.box", Text = "Box", Default = true }
 Esp:Toggle { Name = "esp.name", Text = "Name", Default = true }
 
+Esp:Colorpicker {
+	Name = "esp.color",
+	Text = "Box Color",
+	Default = Color3.fromRGB(96, 205, 255),
+	Callback = function(color)
+		print("[MyUI] 颜色 =", color)
+	end,
+}
+
+Esp:Input {
+	Name = "esp.tag",
+	Text = "Name Tag",
+	Default = "player",
+	Placeholder = "输入文字…",
+	MaxLength = 16,
+	Finished = true, -- 只在回车/失焦时触发
+	Callback = function(value)
+		print("[MyUI] 名称 =", value)
+	end,
+}
+
 Esp:Button {
 	Text = "生成 1000 项搜索下拉",
 	Callback = function()
@@ -76,16 +104,15 @@ Esp:Button {
 			Values = values,
 			Searchable = true,
 		}
-		print("[MyUI] 已生成：只创建 12 个行实例，试试搜索和滚动")
+		print("[MyUI] 已生成：只创建 12 个行实例")
 	end,
 }
 
--- ===== Tab 3：Configs（存档，自动生成整套 UI）=====
+-- ===== Tab 3：Configs（存档）=====
 local Configs = Window:Tab { Name = "Configs" }
 Library.SaveManager:SetFolder("MyUI/configs")
 Library.SaveManager:BuildSection(Configs)
 
--- 启动时自动加载上次标记的配置（没有就算了）
 local loaded, loadError = Library.SaveManager:LoadAutoload()
 if loaded then
 	print("[MyUI] 已自动加载配置")
@@ -93,7 +120,7 @@ elseif loadError then
 	print("[MyUI] 未自动加载：", loadError)
 end
 
--- 联动示例：开关变化 → 改另一个值（状态层让这变得很简单）
+-- 联动示例：开关打开 → 把 FOV 改成 120（其他控件自动刷新）
 Library.State:On("aimbot.enabled", function(value)
 	if value then
 		Library.Options["aimbot.fov"] = 120

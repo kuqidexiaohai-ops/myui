@@ -9,6 +9,15 @@ local Safe = {}
 
 Safe.LastError = nil
 
+-- 某些环境没有 warn（例如 luau CLI），退回 print
+local function report(message)
+	if type(warn) == "function" then
+		warn(message)
+	else
+		print(message)
+	end
+end
+
 function Safe.Call(callback, ...)
 	if type(callback) ~= "function" then
 		return false
@@ -20,7 +29,7 @@ function Safe.Call(callback, ...)
 
 	if not ok then
 		Safe.LastError = tostring(result)
-		warn("[MyUI] 回调报错：\n" .. tostring(result))
+		report("[MyUI] 回调报错：\n" .. tostring(result))
 	end
 
 	return ok, result
