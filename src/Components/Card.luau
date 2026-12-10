@@ -12,7 +12,7 @@ local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
-return function(parent, config, registry, library)
+return function(parent, config, registry, library, window)
 	local card = Creator.New("TextButton", {
 		Size = UDim2.new(1, 0, 0, Tokens.RowHeight),
 		BackgroundColor3 = Theme.RowHover,
@@ -77,5 +77,6 @@ return function(parent, config, registry, library)
 		Slot = slot,
 		Registry = registry,
 		Library = library,
+		Window = window,
 	}
 end

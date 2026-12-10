@@ -60,7 +60,7 @@ end
 
 function Section:Card(config)
 	local Card = require("./Card")
-	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library)
+	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
 end
 
 function Section:Toggle(config)
@@ -71,6 +71,11 @@ end
 function Section:Slider(config)
 	local card = self:Card(config)
 	return require("../Elements/Slider")(card, config)
+end
+
+function Section:Dropdown(config)
+	local card = self:Card(config)
+	return require("../Elements/Dropdown")(card, config)
 end
 
 function Section:Button(config)

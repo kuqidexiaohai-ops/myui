@@ -96,6 +96,60 @@ check("创建 Button", function()
 	assert(fired == false)
 end)
 
+local Dropdown
+check("创建 Dropdown（1000 项）", function()
+	local values = {}
+	for i = 1, 1000 do
+		values[i] = "item_" .. i
+	end
+	Dropdown = Section:Dropdown {
+		Name = "a.target",
+		Text = "Target",
+		Values = values,
+		Searchable = true,
+		Default = "item_5",
+	}
+	assert(Dropdown:GetValue() == "item_5", "默认值未生效: " .. tostring(Dropdown:GetValue()))
+	assert(Library.Options["a.target"] == "item_5", "Options 未写入")
+end)
+
+check("打开下拉（虚拟列表）", function()
+	Dropdown:Open()
+	assert(Dropdown.Opened == true)
+	assert(#Dropdown.Rows > 0, "没有创建行")
+	assert(#Dropdown.Rows <= 20, "行实例太多，虚拟化失效: " .. #Dropdown.Rows)
+	print("        1000 项只建了 " .. #Dropdown.Rows .. " 行")
+end)
+
+check("关闭下拉", function()
+	Dropdown:Close()
+	assert(Dropdown.Opened == false)
+end)
+
+check("单选切换", function()
+	Dropdown:Open()
+	Dropdown:SetValue("item_900")
+	assert(Dropdown:GetValue() == "item_900")
+	assert(Library.Options["a.target"] == "item_900")
+	Dropdown:Close()
+end)
+
+check("多选", function()
+	local dropdown = Section:Dropdown {
+		Name = "a.multi",
+		Text = "Multi",
+		Values = { "alpha", "bravo", "charlie" },
+		Multi = true,
+		Default = { "alpha" },
+	}
+	local value = dropdown:GetValue()
+	assert(value.alpha == true and value.bravo == nil, "多选默认值错误")
+
+	dropdown:SetValue({ bravo = true, charlie = true })
+	value = dropdown:GetValue()
+	assert(value.bravo == true and value.charlie == true and value.alpha == nil, "多选 SetValue 错误")
+end)
+
 check("Toggle SetValue / GetValue", function()
 	Toggle:SetValue(true)
 	assert(Toggle:GetValue() == true)

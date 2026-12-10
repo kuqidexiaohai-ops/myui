@@ -157,6 +157,19 @@ function Window.new(config)
 	Creator.List(self.Content, Tokens.Gap)
 	Creator.Pad(self.Content, Tokens.Padding)
 
+	-- ===== 浮层（下拉面板等挂在这里，不会被 ScrollingFrame 裁掉）=====
+	self.Overlay = Creator.New("Frame", {
+		Name = "Overlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = false,
+		ZIndex = 20,
+		Parent = self.Root,
+	})
+
+	-- 同一时间只开一个下拉
+	self._activeDropdown = nil
+
 	-- ===== 聚焦 =====
 	self._reg:Connect(UserInputService.InputBegan, function(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1
@@ -267,6 +280,10 @@ end
 function Window:SelectTab(tab)
 	if self.CurrentTab == tab then
 		return
+	end
+	-- 切 Tab 时把开着的下拉关掉，否则它会浮在旧内容上
+	if self._activeDropdown then
+		self._activeDropdown:Close()
 	end
 	if self.CurrentTab then
 		self.CurrentTab:SetSelected(false)

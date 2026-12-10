@@ -10,7 +10,7 @@ local Tokens = require("./Tokens")
 local Window = require("./Components/Window")
 
 local Library = {
-	Version = "0.1.0",
+	Version = "0.2.0",
 	Theme = Theme,
 	Tokens = Tokens,
 	Options = {},

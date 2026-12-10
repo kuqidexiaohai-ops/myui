@@ -111,6 +111,10 @@ function Tab:Slider(config)
 	return self:_flat():Slider(config)
 end
 
+function Tab:Dropdown(config)
+	return self:_flat():Dropdown(config)
+end
+
 function Tab:Button(config)
 	return self:_flat():Button(config)
 end

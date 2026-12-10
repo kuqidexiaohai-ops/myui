@@ -137,6 +137,9 @@ instanceMeta.__index = function(self, key)
 	if key == "TextBounds" then
 		return V2.new(120, 14)
 	end
+	if key == "CanvasPosition" then
+		return rawget(self, "_canvasPosition") or V2.new(0, 0)
+	end
 	if key == "Parent" then
 		return rawget(self, "_parent")
 	end
@@ -178,6 +181,19 @@ end
 function instanceMethod:IsA()
 	return false
 end
+
+function instanceMethod:GetPropertyChangedSignal(name)
+	local signals = rawget(self, "_signals")
+	local key = "property:" .. tostring(name)
+	if signals[key] == nil then
+		signals[key] = newSignal()
+	end
+	return signals[key]
+end
+
+function instanceMethod:CaptureFocus() end
+
+function instanceMethod:ReleaseFocus() end
 
 function instanceMethod:GetChildren()
 	return rawget(self, "_children") or {}

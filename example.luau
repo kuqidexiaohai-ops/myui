@@ -1,28 +1,23 @@
 --!nocheck
 --[[
-    MyUI 使用示例
+    MyUI 使用示例（v0.2 · 含下拉框）
     ─────────────────────────────────────────────
-    执行方式（二选一）：
-      A) 本地热重载（推荐，改完重跑就是最新版）
-         1. 在 MyUI 目录里跑： python -m http.server 8088
-         2. 执行：
-            loadstring(game:HttpGet("http://127.0.0.1:8088/dist/MyUI.luau?t=" .. os.time()))()
-
-      B) 读本地文件（执行器 workspace 目录）
-         loadstring(readfile("MyUI/dist/MyUI.luau"))()
+    直接整段复制进执行器即可，不需要别的文件。
 
     关闭：点窗口右上角 ×，或执行 Library:Destroy()
 ]]
 
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/dist/MyUI.luau?t=" .. os.time()))()
+local SOURCE = "https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/dist/MyUI.luau?t="
+
+local Library = loadstring(game:HttpGet(SOURCE .. os.time()))()
+print("[MyUI] 库已加载 v" .. Library.Version)
 
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
 	Size = UDim2.fromOffset(620, 420),
-	-- Size = UDim2.fromOffset(760, 500),  -- 想要大一点就改这里
 }
 
--- ===== Tab 1 =====
+-- ===== Tab 1：Combat =====
 local Combat = Window:Tab { Name = "Combat" }
 local Aimbot = Combat:Section("Aimbot")
 
@@ -41,7 +36,6 @@ Aimbot:Slider {
 	Min = 0,
 	Max = 360,
 	Default = 90,
-	Rounding = 0,
 	Callback = function(value)
 		print("[MyUI] fov =", value)
 	end,
@@ -54,18 +48,36 @@ Aimbot:Slider {
 	Max = 1,
 	Default = 0.25,
 	Rounding = 2,
+}
+
+-- 单选下拉
+Aimbot:Dropdown {
+	Name = "aimbot.target",
+	Text = "Target Part",
+	Values = { "Head", "Torso", "Closest", "Random" },
+	Default = "Head",
 	Callback = function(value)
-		print("[MyUI] smooth =", value)
+		print("[MyUI] target =", value)
 	end,
 }
 
-Aimbot:Toggle {
-	Name = "aimbot.wallcheck",
-	Text = "Wall Check",
-	Default = true,
+-- 多选下拉
+Aimbot:Dropdown {
+	Name = "aimbot.bones",
+	Text = "Bones",
+	Values = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" },
+	Multi = true,
+	Default = { "Head", "Torso" },
+	Callback = function(value)
+		local list = {}
+		for bone in pairs(value) do
+			list[#list + 1] = bone
+		end
+		print("[MyUI] bones =", table.concat(list, ", "))
+	end,
 }
 
--- ===== Tab 2 =====
+-- ===== Tab 2：Visuals =====
 local Visuals = Window:Tab { Name = "Visuals" }
 local Esp = Visuals:Section("ESP")
 
@@ -73,10 +85,24 @@ Esp:Toggle { Name = "esp.box", Text = "Box", Default = true }
 Esp:Toggle { Name = "esp.name", Text = "Name", Default = true }
 Esp:Toggle { Name = "esp.health", Text = "Health Bar", Default = false }
 
-Visuals:Button {
-	Text = "Apply Changes",
+-- 带搜索的大数据下拉（性能演示：1000 项）
+Esp:Button {
+	Text = "生成 1000 项搜索下拉",
 	Callback = function()
-		print("[MyUI] applied")
+		local values = {}
+		for index = 1, 1000 do
+			values[index] = "item_" .. index
+		end
+		Esp:Dropdown {
+			Name = "esp.big",
+			Text = "1000 项",
+			Values = values,
+			Searchable = true,
+			Callback = function(value)
+				print("[MyUI] big =", value)
+			end,
+		}
+		print("[MyUI] 已生成，点右侧下拉试试搜索/滚动（只创建了 12 个行实例）")
 	end,
 }
 
@@ -87,4 +113,4 @@ Visuals:Button {
 	end,
 }
 
-print("[MyUI] 已加载，Options 可这样读： Library.Options['aimbot.enabled']")
+print("[MyUI] 窗口已创建。Options 可这样读： Library.Options['aimbot.enabled']")

@@ -29,6 +29,10 @@ return {
 	TitleBgActive = Color3.fromRGB(41, 74, 122),
 	TitleBgActiveTransparency = 0,
 
+	-- 浮层（下拉面板、以后的 tooltip）
+	Panel = Color3.fromRGB(26, 26, 26),
+	PanelTransparency = 0.02,
+
 	-- 文字
 	Text = Color3.fromRGB(255, 255, 255),
 	TextTransparency = 0,
@@ -45,6 +49,7 @@ return {
 	RowHover = Color3.fromRGB(66, 150, 250),
 	RowHoverTransparency = 0.8,
 	RowPressTransparency = 0.6,
+	RowSelectedTransparency = 0.7,
 
 	-- Tab
 	Tab = Color3.fromRGB(46, 89, 148),
