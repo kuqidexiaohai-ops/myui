@@ -500,10 +500,6 @@ check("Tab 懒加载", function()
 	window:Destroy()
 end)
 
-check("搜索：回车（UIS 通道）能跳转", function()
-	return true
-end)
-
 check("全局显示 / 隐藏", function()
 	local window = Library:Window { Title = "ToggleUI", Size = UDim2.fromOffset(500, 400) }
 	assert(window.Root.Visible == true, "初始应可见")
