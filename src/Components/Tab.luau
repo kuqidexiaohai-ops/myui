@@ -21,7 +21,7 @@ function Tab.new(window, config)
 	self.Selected = false
 	self.Tooltip = config.Tooltip
 
-	self.Button = Creator.New("TextButton", {
+	self.TabButton = Creator.New("TextButton", {
 		Name = self.Name,
 		Text = self.Name,
 		FontFace = Creator.Font(),
@@ -55,25 +55,25 @@ function Tab.new(window, config)
 	})
 	Creator.List(self.Container, Tokens.Gap)
 
-	window._reg:Connect(self.Button.MouseButton1Click, function()
+	window._reg:Connect(self.TabButton.MouseButton1Click, function()
 		window:SelectTab(self)
 	end)
 
-	window._reg:Connect(self.Button.MouseEnter, function()
+	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.Button, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
 		end
 	end)
 
-	window._reg:Connect(self.Button.MouseLeave, function()
+	window._reg:Connect(self.TabButton.MouseLeave, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.Button, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
 		end
 	end)
 
 	if config.Tooltip then
 		local Tooltip = require("./Tooltip")
-		local detach = Tooltip.Attach(window, self.Button, config.Tooltip)
+		local detach = Tooltip.Attach(window, self.TabButton, config.Tooltip)
 		if detach then
 			window._reg:Add(detach)
 		end
@@ -94,14 +94,14 @@ function Tab:SetSelected(selected, force)
 	self.Selected = selected
 
 	if selected then
-		self.Button.TextColor3 = Theme.Text
-		self.Button.BackgroundColor3 = Theme.TabActive
-		self.Button.BackgroundTransparency = Theme.TabActiveTransparency
+		self.TabButton.TextColor3 = Theme.Text
+		self.TabButton.BackgroundColor3 = Theme.TabActive
+		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
 		self.Container.Visible = true
 	else
-		self.Button.TextColor3 = Theme.TextMuted
-		self.Button.BackgroundColor3 = Theme.Tab
-		self.Button.BackgroundTransparency = Theme.TabTransparency
+		self.TabButton.TextColor3 = Theme.TextMuted
+		self.TabButton.BackgroundColor3 = Theme.Tab
+		self.TabButton.BackgroundTransparency = Theme.TabTransparency
 		self.Container.Visible = false
 	end
 end
@@ -139,6 +139,10 @@ end
 
 function Tab:Colorpicker(config)
 	return self:_flat():Colorpicker(config)
+end
+
+function Tab:Button(config)
+	return self:_flat():Button(config)
 end
 
 function Tab:Paragraph(config)

@@ -131,7 +131,8 @@ def main() -> int:
     chunks: list[str] = []
 
     for key in order:
-        source = key_to_path[key].read_text(encoding="utf-8").rstrip("\n")
+        # utf-8-sig：防止 Windows 编辑器写入的 BOM 被塞进产物（会导致 loadstring 解析失败）
+        source = key_to_path[key].read_text(encoding="utf-8-sig").rstrip("\n")
         module_id = ids[key]
 
         masked = mask_comments(source)

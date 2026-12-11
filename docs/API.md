@@ -52,6 +52,30 @@ local Window = Library:Window {
 | `Window:Minimize()` | 隐藏/恢复窗口，返回当前是否隐藏 |
 | `Window:SetFocused(bool)` | 手动改聚焦态（标题栏变蓝） |
 | `Window:Destroy()` | 销毁窗口与所有连接 |
+| `Window:Search(query)` | 搜索匹配的控件，返回结果数组（含 `Text` / `Path` / `Frame`） |
+| `Window:Reveal(entry)` | 跳到某个搜索结果：切 Tab + 滚动 + 高亮 |
+| `Window:RegisterSearchable(entry)` | 手动登记可搜索控件（自定义控件时用） |
+
+### 搜索
+
+标题栏自带搜索框（桌面端）：
+
+- **Ctrl+F** 聚焦搜索框
+- 输入即筛选，匹配「控件文字 / 分组名 / Tab 名」，前缀匹配优先
+- **回车** 跳到第一条，**点击** 跳到对应条目
+- **Esc** 关闭
+
+```lua
+-- 也可以用代码触发
+local results = Window:Search("fov")
+if results[1] then
+    Window:Reveal(results[1])
+end
+```
+
+> 用 `Section:Toggle{...}` 等方式创建的控件会自动登记，不需要手动做什么。
+> 自己写的自定义控件可以用 `Window:RegisterSearchable{ Text = "…", Frame = frame, Tab = tab, Section = "…" }` 接入。
+
 
 ---
 

@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.6.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 11:02 UTC
-    模块数量: 33
+    MyUI v0.7.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 11:06 UTC
+    模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -37,17 +37,17 @@ __M[1] = function() --[[ init ]]
       Safe         用户回调统一保护（出错不会炸 UI）
 ]]
 
-local Theme = __require(29)
-local ThemeManager = __require(19)
-local Tokens = __require(32)
-local State = __require(18)
-local Safe = __require(16)
-local Device = __require(12)
-local Window = __require(10)
-local Toast = __require(8)
+local Theme = __require(30)
+local ThemeManager = __require(20)
+local Tokens = __require(33)
+local State = __require(19)
+local Safe = __require(17)
+local Device = __require(13)
+local Window = __require(11)
+local Toast = __require(9)
 local SaveManager = __require(2)
 local Watermark = __require(3)
-local Version = __require(33)
+local Version = __require(34)
 
 local state = State.new()
 
@@ -207,8 +207,8 @@ __M[2] = function() --[[ Addons/SaveManager ]]
         Library.SaveManager:LoadAutoload()
 ]]
 
-local Env = __require(13)
-local Serializer = __require(17)
+local Env = __require(14)
+local Serializer = __require(18)
 
 local SaveManager = {}
 SaveManager.__index = SaveManager
@@ -494,10 +494,10 @@ __M[3] = function() --[[ Addons/Watermark ]]
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local Env = __require(13)
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Env = __require(14)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Watermark = {}
 
@@ -688,9 +688,9 @@ __M[4] = function() --[[ Components/Backdrop ]]
     返回 { Frame, Stroke }，方便主题热切换时改颜色。
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(config)
 	local frame = Creator.New("Frame", {
@@ -721,12 +721,12 @@ __M[5] = function() --[[ Components/Card ]]
     支持 Tooltip（悬停显示说明）。
 ]]
 
-local Creator = __require(11)
-local Device = __require(12)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
-local Tooltip = __require(9)
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
+local Tooltip = __require(10)
 
 return function(parent, config, registry, library, window)
 	local padding = Device.Padding()
@@ -815,7 +815,329 @@ return function(parent, config, registry, library, window)
 end
 end
 
-__M[6] = function() --[[ Components/Section ]]
+__M[6] = function() --[[ Components/Search ]]
+--!nocheck
+--[[
+    Search · 设置搜索（标题栏搜索框 + 结果面板）
+    - Ctrl+F 聚焦搜索框
+    - 输入即筛选：匹配「控件文字 / 分组名 / Tab 名」
+    - 点击结果或按回车 → 切 Tab、滚到该控件、闪一下高亮
+    - Esc 关闭
+]]
+
+local UserInputService = game:GetService("UserInputService")
+
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
+
+local PANEL_WIDTH = 260
+local ROW_HEIGHT = 26
+local MAX_RESULTS = 12
+
+local function schedule(seconds, callback)
+	if type(task) == "table" and type(task.delay) == "function" then
+		task.delay(seconds, callback)
+	else
+		callback()
+	end
+end
+
+local function defer(callback)
+	if type(task) == "table" and type(task.defer) == "function" then
+		task.defer(callback)
+	else
+		callback()
+	end
+end
+
+return function(window)
+	-- 手机上没有键盘，不做搜索 UI
+	if Device.IsMobile() then
+		return nil
+	end
+
+	local panel
+	local rows = {}
+	local results = {}
+	local query = ""
+	local opened = false
+
+	local box = Creator.New("TextBox", {
+		Name = "SearchBox",
+		Size = UDim2.fromOffset(150, 18),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -32, 0.5, 0),
+		BackgroundColor3 = Theme.AccentDim,
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		PlaceholderText = "搜索设置…",
+		PlaceholderColor3 = Theme.TextMuted,
+		ClearTextOnFocus = false,
+		Text = "",
+		ZIndex = 5,
+		Parent = window.TitleBar,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+		}),
+	})
+	local boxStroke = Creator.Stroke(box, Theme.Border, Theme.BorderTransparency)
+
+	local search = {}
+
+	local function updateGeometry()
+		if not panel then
+			return
+		end
+		local rootPosition = window.Root.AbsolutePosition
+		local rootSize = window.Root.AbsoluteSize
+		local boxPosition = box.AbsolutePosition
+
+		local x = math.clamp(boxPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
+		local y = Tokens.TitleHeight + 4
+
+		panel.Position = UDim2.fromOffset(x, y)
+	end
+
+	local function paint()
+		for index = 1, MAX_RESULTS do
+			local row = rows[index]
+			local entry = results[index]
+			if row then
+				if entry then
+					row.Frame.Visible = true
+					row.Label.Text = entry.Text ~= "" and entry.Text or (entry.Section or "设置")
+					row.Path.Text = entry.Path
+				else
+					row.Frame.Visible = false
+				end
+			end
+		end
+	end
+
+	local function buildPanel()
+		if panel then
+			return
+		end
+
+		panel = Creator.New("Frame", {
+			Name = "SearchPanel",
+			Size = UDim2.fromOffset(PANEL_WIDTH, 8),
+			BackgroundColor3 = Theme.Panel,
+			BackgroundTransparency = Theme.PanelTransparency,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			Visible = false,
+			ZIndex = 45,
+			Parent = window.Overlay,
+		})
+		Creator.Corner(panel, Tokens.Radius)
+		search._stroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+
+		local layout = Creator.New("UIListLayout", {
+			Padding = UDim.new(0, 0),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = panel,
+		})
+		search._layout = layout
+
+		for index = 1, MAX_RESULTS do
+			local frame = Creator.New("TextButton", {
+				Name = "Result" .. index,
+				Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+				BackgroundColor3 = Theme.Accent,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = "",
+				LayoutOrder = index,
+				Visible = false,
+				ZIndex = 46,
+				Parent = panel,
+			})
+
+			local label = Creator.New("TextLabel", {
+				Text = "",
+				FontFace = Creator.Font(),
+				TextSize = Tokens.FontSizeSmall,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(8, 0),
+				Size = UDim2.new(1, -90, 1, 0),
+				ZIndex = 47,
+				Parent = frame,
+			})
+
+			local path = Creator.New("TextLabel", {
+				Text = "",
+				FontFace = Creator.Font(),
+				TextSize = Tokens.FontSizeSmall,
+				TextColor3 = Theme.TextMuted,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -8, 0.5, 0),
+				Size = UDim2.fromOffset(78, 14),
+				ZIndex = 47,
+				Parent = frame,
+			})
+
+			local row = { Frame = frame, Label = label, Path = path }
+			rows[index] = row
+
+			window._reg:Connect(frame.MouseEnter, function()
+				Motion.To(frame, { BackgroundTransparency = 0.82 }, Tokens.AnimFast)
+			end)
+			window._reg:Connect(frame.MouseLeave, function()
+				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
+			end)
+			window._reg:Connect(frame.MouseButton1Click, function()
+				if row.Entry then
+					search.Reveal(row.Entry)
+				end
+			end)
+		end
+	end
+
+	local function close()
+		opened = false
+		if panel then
+			panel.Visible = false
+		end
+	end
+
+	local function open()
+		buildPanel()
+		opened = true
+		panel.Visible = true
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+		updateGeometry()
+	end
+
+	local function refresh()
+		results = window:Search(query)
+		if opened then
+			paint()
+			panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+			updateGeometry()
+		end
+		return results
+	end
+
+	search.Box = box
+	search.Panel = panel
+
+	function search:SetQuery(text)
+		text = tostring(text or "")
+		if box.Text ~= text then
+			box.Text = text
+		end
+		query = text
+		if query == "" then
+			close()
+			return
+		end
+		buildPanel()
+		open()
+		refresh()
+	end
+
+	function search:Focus()
+		pcall(function()
+			box:CaptureFocus()
+		end)
+		if box.Text ~= "" then
+			self:SetQuery(box.Text)
+		end
+	end
+
+	function search:Close()
+		close()
+	end
+
+	function search:Reveal(entry)
+		window:Reveal(entry)
+		close()
+	end
+
+	-- ===== 事件 =====
+	window._reg:Connect(box:GetPropertyChangedSignal("Text"), function()
+		query = box.Text or ""
+		if query == "" then
+			close()
+			return
+		end
+		search:SetQuery(query)
+	end)
+
+	window._reg:Connect(box.FocusLost, function(enterPressed)
+		if enterPressed then
+			if results[1] then
+				window:Reveal(results[1])
+			end
+			close()
+		end
+	end)
+
+	window._reg:Connect(box.MouseEnter, function()
+		Motion.To(box, { BackgroundTransparency = 0.2 }, Tokens.AnimFast)
+	end)
+	window._reg:Connect(box.MouseLeave, function()
+		Motion.To(box, { BackgroundTransparency = 0.5 }, Tokens.AnimFast)
+	end)
+
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		-- Esc 关闭
+		if opened and input.KeyCode == Enum.KeyCode.Escape then
+			close()
+			pcall(function()
+				box:ReleaseFocus()
+			end)
+			return
+		end
+
+		-- Ctrl+F 聚焦
+		if input.KeyCode == Enum.KeyCode.F and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+			search:Focus()
+		end
+	end)
+
+	window._reg:Add(window:OnTheme(function()
+		box.BackgroundColor3 = Theme.AccentDim
+		box.TextColor3 = Theme.Text
+		box.PlaceholderColor3 = Theme.TextMuted
+		boxStroke.Color = Theme.Border
+		if panel then
+			panel.BackgroundColor3 = Theme.Panel
+			panel.BackgroundTransparency = Theme.PanelTransparency
+			search._stroke.Color = Theme.Border
+			for _, row in ipairs(rows) do
+				row.Frame.BackgroundColor3 = Theme.Accent
+				row.Label.TextColor3 = Theme.Text
+				row.Path.TextColor3 = Theme.TextMuted
+			end
+		end
+	end))
+
+	window._searchBox = box
+	window._search = search
+
+	return search
+end
+end
+
+__M[7] = function() --[[ Components/Section ]]
 --!nocheck
 --[[
     Section · 分组（一个标题 + 一串 Card）
@@ -824,9 +1146,9 @@ __M[6] = function() --[[ Components/Section ]]
         sec:Toggle{ Text = "Enabled", Tooltip = "说明文字" }
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Section = {}
 Section.__index = Section
@@ -884,6 +1206,20 @@ function Section.new(tab, title)
 	return self
 end
 
+-- 把控件登记进窗口的搜索索引
+function Section:_index(config, frame)
+	local window = self.Tab.Window
+	if not window or not window.RegisterSearchable or not frame then
+		return
+	end
+	window:RegisterSearchable {
+		Text = tostring(config.Text or config.Name or ""),
+		Frame = frame,
+		Tab = self.Tab,
+		Section = (type(self.Title) == "string" and self.Title ~= "") and self.Title or nil,
+	}
+end
+
 function Section:Card(config)
 	local Card = __require(5)
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
@@ -891,62 +1227,78 @@ end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	return __require(28)(card, config)
+	local element = __require(29)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	return __require(27)(card, config)
+	local element = __require(28)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	return __require(23)(card, config)
+	local element = __require(24)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Input(config)
 	local card = self:Card(config)
-	return __require(24)(card, config)
+	local element = __require(25)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Keybind(config)
 	local card = self:Card(config)
-	return __require(25)(card, config)
+	local element = __require(26)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Colorpicker(config)
 	local card = self:Card(config)
-	return __require(21)(card, config)
+	local element = __require(22)(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Button(config)
-	return __require(20)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local button = __require(21)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, button.Frame)
+	return button
 end
 
 function Section:Paragraph(config)
-	return __require(26)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local paragraph = __require(27)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, paragraph.Frame)
+	return paragraph
 end
 
 function Section:Divider()
-	return __require(22)(self.Body, self.Tab.Window, self.Tab.Window._reg)
+	return __require(23)(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
 return Section
 end
 
-__M[7] = function() --[[ Components/Tab ]]
+__M[8] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
     Tab · 一个标签页
     由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
 ]]
 
-local Creator = __require(11)
-local Device = __require(12)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
-local Section = __require(6)
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
+local Section = __require(7)
 
 local Tab = {}
 Tab.__index = Tab
@@ -958,7 +1310,7 @@ function Tab.new(window, config)
 	self.Selected = false
 	self.Tooltip = config.Tooltip
 
-	self.Button = Creator.New("TextButton", {
+	self.TabButton = Creator.New("TextButton", {
 		Name = self.Name,
 		Text = self.Name,
 		FontFace = Creator.Font(),
@@ -992,25 +1344,25 @@ function Tab.new(window, config)
 	})
 	Creator.List(self.Container, Tokens.Gap)
 
-	window._reg:Connect(self.Button.MouseButton1Click, function()
+	window._reg:Connect(self.TabButton.MouseButton1Click, function()
 		window:SelectTab(self)
 	end)
 
-	window._reg:Connect(self.Button.MouseEnter, function()
+	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.Button, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
 		end
 	end)
 
-	window._reg:Connect(self.Button.MouseLeave, function()
+	window._reg:Connect(self.TabButton.MouseLeave, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.Button, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
 		end
 	end)
 
 	if config.Tooltip then
-		local Tooltip = __require(9)
-		local detach = Tooltip.Attach(window, self.Button, config.Tooltip)
+		local Tooltip = __require(10)
+		local detach = Tooltip.Attach(window, self.TabButton, config.Tooltip)
 		if detach then
 			window._reg:Add(detach)
 		end
@@ -1031,14 +1383,14 @@ function Tab:SetSelected(selected, force)
 	self.Selected = selected
 
 	if selected then
-		self.Button.TextColor3 = Theme.Text
-		self.Button.BackgroundColor3 = Theme.TabActive
-		self.Button.BackgroundTransparency = Theme.TabActiveTransparency
+		self.TabButton.TextColor3 = Theme.Text
+		self.TabButton.BackgroundColor3 = Theme.TabActive
+		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
 		self.Container.Visible = true
 	else
-		self.Button.TextColor3 = Theme.TextMuted
-		self.Button.BackgroundColor3 = Theme.Tab
-		self.Button.BackgroundTransparency = Theme.TabTransparency
+		self.TabButton.TextColor3 = Theme.TextMuted
+		self.TabButton.BackgroundColor3 = Theme.Tab
+		self.TabButton.BackgroundTransparency = Theme.TabTransparency
 		self.Container.Visible = false
 	end
 end
@@ -1078,6 +1430,10 @@ function Tab:Colorpicker(config)
 	return self:_flat():Colorpicker(config)
 end
 
+function Tab:Button(config)
+	return self:_flat():Button(config)
+end
+
 function Tab:Paragraph(config)
 	return self:_flat():Paragraph(config)
 end
@@ -1089,7 +1445,7 @@ end
 return Tab
 end
 
-__M[8] = function() --[[ Components/Toast ]]
+__M[9] = function() --[[ Components/Toast ]]
 --!nocheck
 --[[
     Toast · 右下角的通知卡片
@@ -1098,11 +1454,11 @@ __M[8] = function() --[[ Components/Toast ]]
     - 主题热切换时颜色跟着变
 ]]
 
-local Env = __require(13)
-local Creator = __require(11)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Env = __require(14)
+local Creator = __require(12)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Toast = {}
 
@@ -1339,7 +1695,7 @@ end
 return Toast
 end
 
-__M[9] = function() --[[ Components/Tooltip ]]
+__M[10] = function() --[[ Components/Tooltip ]]
 --!nocheck
 --[[
     Tooltip · 悬停提示
@@ -1349,10 +1705,10 @@ __M[9] = function() --[[ Components/Tooltip ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Device = __require(12)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Tooltip = {}
 
@@ -1493,7 +1849,7 @@ end
 return Tooltip
 end
 
-__M[10] = function() --[[ Components/Window ]]
+__M[11] = function() --[[ Components/Window ]]
 --!nocheck
 --[[
     Window · 窗口主体
@@ -1509,16 +1865,16 @@ __M[10] = function() --[[ Components/Window ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Device = __require(12)
-local Env = __require(13)
-local Motion = __require(14)
-local Registry = __require(15)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Env = __require(14)
+local Motion = __require(15)
+local Registry = __require(16)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 local Backdrop = __require(4)
-local Tab = __require(7)
+local Tab = __require(8)
 
 local Window = {}
 Window.__index = Window
@@ -1534,6 +1890,7 @@ function Window.new(config)
 	self._reg = Registry.new()
 	self._tabs = {}
 	self._themeAppliers = {}
+	self._searchIndex = {}
 	self.Library = config.Library
 	self.CurrentTab = nil
 	self.Focused = false
@@ -1589,7 +1946,7 @@ function Window.new(config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(Tokens.Padding, 0),
-		Size = UDim2.new(1, -110, 1, 0),
+		Size = UDim2.new(1, -200, 1, 0),
 		Parent = self.TitleBar,
 	})
 
@@ -1699,6 +2056,9 @@ function Window.new(config)
 	self._activeDropdown = nil
 	self._activeColorpicker = nil
 
+	-- ===== 搜索（标题栏输入框 + 结果面板）=====
+	self.SearchUI = __require(6)(self)
+
 	-- ===== 手机端恢复按钮 =====
 	if Device.IsMobile() then
 		self.RestoreButton = Creator.New("TextButton", {
@@ -1769,8 +2129,7 @@ function Window.new(config)
 	return self
 end
 
-function Window:OnTheme(applier)
-	table.insert(self._themeAppliers, applier)
+function Window:OnTheme(applier)	table.insert(self._themeAppliers, applier)
 	return function()
 		local index = table.find(self._themeAppliers, applier)
 		if index then
@@ -1779,8 +2138,7 @@ function Window:OnTheme(applier)
 	end
 end
 
-function Window:RefreshTheme()
-	if self.Destroyed then
+function Window:RefreshTheme()	if self.Destroyed then
 		return
 	end
 	for _, applier in ipairs(self._themeAppliers) do
@@ -1869,6 +2227,109 @@ function Window:Tab(config)
 	return tab
 end
 
+-- ===== 搜索索引 =====
+-- 每个控件创建时登记一次：文字 + 所在 Tab/Section + 用于跳转的 Frame
+function Window:RegisterSearchable(entry)
+	if not entry or not entry.Frame then
+		return nil
+	end
+
+	local tabName = entry.Tab and entry.Tab.Name or ""
+	local section = entry.Section or ""
+
+	entry.Path = section ~= "" and (tabName .. " › " .. section) or tabName
+	entry.Query = string.lower(table.concat({ tostring(entry.Text or ""), section, tabName }, " "))
+
+	table.insert(self._searchIndex, entry)
+	return entry
+end
+
+function Window:Search(query)
+	local text = string.lower(tostring(query or ""))
+	local out = {}
+	if text == "" then
+		return out
+	end
+
+	for _, entry in ipairs(self._searchIndex) do
+		if entry.Frame and entry.Frame.Parent and string.find(entry.Query, text, 1, true) then
+			out[#out + 1] = entry
+		end
+	end
+
+	-- 前缀匹配优先，然后按文字排序
+	table.sort(out, function(left, right)
+		local leftPrefix = string.sub(left.Query, 1, #text) == text
+		local rightPrefix = string.sub(right.Query, 1, #text) == text
+		if leftPrefix ~= rightPrefix then
+			return leftPrefix
+		end
+		return tostring(left.Text) < tostring(right.Text)
+	end)
+
+	local limited = {}
+	for index = 1, math.min(#out, 24) do
+		limited[index] = out[index]
+	end
+	return limited
+end
+
+-- 跳到某个控件：切 Tab → 滚动 → 高亮闪一下
+function Window:Reveal(entry)
+	if not entry or not entry.Frame or not entry.Frame.Parent then
+		return false
+	end
+
+	self:SelectTab(entry.Tab)
+
+	local function apply()
+		local frame = entry.Frame
+		if not frame or not frame.Parent then
+			return
+		end
+
+		local content = self.Content
+		local offset = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
+		content.CanvasPosition = Vector2.new(0, math.max(0, offset - 40))
+
+		local highlight = Creator.New("Frame", {
+			Name = "SearchHighlight",
+			Size = UDim2.fromOffset(frame.AbsoluteSize.X, frame.AbsoluteSize.Y),
+			Position = UDim2.fromOffset(
+				frame.AbsolutePosition.X - self.Root.AbsolutePosition.X,
+				frame.AbsolutePosition.Y - self.Root.AbsolutePosition.Y
+			),
+			BackgroundColor3 = Theme.Accent,
+			BackgroundTransparency = 0.82,
+			BorderSizePixel = 0,
+			ZIndex = 30,
+			Parent = self.Overlay,
+		})
+		local stroke = Creator.Stroke(highlight, Theme.Accent, 0, 2)
+
+		Motion.To(highlight, { BackgroundTransparency = 1 }, 0.9)
+		Motion.To(stroke, { Transparency = 1 }, 0.9)
+
+		if type(task) == "table" and type(task.delay) == "function" then
+			task.delay(1, function()
+				if highlight and highlight.Parent then
+					highlight:Destroy()
+				end
+			end)
+		else
+			highlight:Destroy()
+		end
+	end
+
+	if type(task) == "table" and type(task.defer) == "function" then
+		task.defer(apply)
+	else
+		apply()
+	end
+
+	return true
+end
+
 function Window:SelectTab(tab)
 	if self.CurrentTab == tab then
 		return
@@ -1917,7 +2378,7 @@ end
 return Window
 end
 
-__M[11] = function() --[[ Core/Creator ]]
+__M[12] = function() --[[ Core/Creator ]]
 --!nocheck
 --[[
     Creator · 实例工厂
@@ -1925,7 +2386,7 @@ __M[11] = function() --[[ Core/Creator ]]
     颜色在创建时就定好，不做全局重刷（那一套是它卡顿的根源）。
 ]]
 
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Creator = {}
 
@@ -2008,8 +2469,8 @@ end
 function Creator.Separator(parent)
 	return Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = __require(29).Separator,
-		BackgroundTransparency = __require(29).SeparatorTransparency,
+		BackgroundColor3 = __require(30).Separator,
+		BackgroundTransparency = __require(30).SeparatorTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -2018,7 +2479,7 @@ end
 return Creator
 end
 
-__M[12] = function() --[[ Core/Device ]]
+__M[13] = function() --[[ Core/Device ]]
 --!nocheck
 --[[
     Device · 设备与尺寸适配
@@ -2027,7 +2488,7 @@ __M[12] = function() --[[ Core/Device ]]
 ]]
 
 local UserInputService = game:GetService("UserInputService")
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Device = {}
 
@@ -2076,7 +2537,7 @@ end
 return Device
 end
 
-__M[13] = function() --[[ Core/Env ]]
+__M[14] = function() --[[ Core/Env ]]
 --!nocheck
 --[[
     Env · 执行器能力探测（整个库里唯一允许出现 gethui 的地方）
@@ -2133,7 +2594,7 @@ end
 return Env
 end
 
-__M[14] = function() --[[ Core/Motion ]]
+__M[15] = function() --[[ Core/Motion ]]
 --!nocheck
 --[[
     Motion · 动效（v0.1 先用 TweenService，够用且零依赖）
@@ -2142,7 +2603,7 @@ __M[14] = function() --[[ Core/Motion ]]
 ]]
 
 local TweenService = game:GetService("TweenService")
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Motion = {}
 
@@ -2167,7 +2628,7 @@ end
 return Motion
 end
 
-__M[15] = function() --[[ Core/Registry ]]
+__M[16] = function() --[[ Core/Registry ]]
 --!nocheck
 --[[
     Registry · 生命周期登记表
@@ -2220,7 +2681,7 @@ end
 return Registry
 end
 
-__M[16] = function() --[[ Core/Safe ]]
+__M[17] = function() --[[ Core/Safe ]]
 --!nocheck
 --[[
     Safe · 回调保护
@@ -2261,7 +2722,7 @@ end
 return Safe
 end
 
-__M[17] = function() --[[ Core/Serializer ]]
+__M[18] = function() --[[ Core/Serializer ]]
 --!nocheck
 --[[
     Serializer · 把存档表变成 Lua 字面量，再还原
@@ -2352,7 +2813,7 @@ end
 return Serializer
 end
 
-__M[18] = function() --[[ Core/State ]]
+__M[19] = function() --[[ Core/State ]]
 --!nocheck
 --[[
     State · 状态层（框架的最后一根梁）
@@ -2374,7 +2835,7 @@ __M[18] = function() --[[ Core/State ]]
       Save       是否参与存档（匿名控件设 false）
 ]]
 
-local Safe = __require(16)
+local Safe = __require(17)
 
 local State = {}
 State.__index = State
@@ -2569,7 +3030,7 @@ end
 return State
 end
 
-__M[19] = function() --[[ Core/ThemeManager ]]
+__M[20] = function() --[[ Core/ThemeManager ]]
 --!nocheck
 --[[
     ThemeManager · 主题注册与切换（热切换的关键）
@@ -2579,8 +3040,8 @@ __M[19] = function() --[[ Core/ThemeManager ]]
     所以不需要重建 UI，也不会丢状态。
 ]]
 
-local Dark = __require(30)
-local Light = __require(31)
+local Dark = __require(31)
+local Light = __require(32)
 
 local ThemeManager = {
 	palette = {},
@@ -2637,19 +3098,19 @@ ThemeManager.Apply("Dark")
 return ThemeManager
 end
 
-__M[20] = function() --[[ Elements/Button ]]
+__M[21] = function() --[[ Elements/Button ]]
 --!nocheck
 --[[
     Button · 按钮（整行）
     和 Card 不同：它自己就是一行，文字居中。
 ]]
 
-local Creator = __require(11)
-local Device = __require(12)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(parent, config, registry, window)
 	local button = { Type = "Button" }
@@ -2706,7 +3167,7 @@ return function(parent, config, registry, window)
 		end))
 
 		if config.Tooltip then
-			local detach = __require(9).Attach(window, frame, config.Tooltip)
+			local detach = __require(10).Attach(window, frame, config.Tooltip)
 			if detach then
 				registry:Add(detach)
 			end
@@ -2717,7 +3178,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[21] = function() --[[ Elements/Colorpicker ]]
+__M[22] = function() --[[ Elements/Colorpicker ]]
 --!nocheck
 --[[
     Colorpicker · 取色器
@@ -2728,10 +3189,10 @@ __M[21] = function() --[[ Elements/Colorpicker ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local PANEL_WIDTH = 176
 local PANEL_HEIGHT = 148
@@ -3192,12 +3653,12 @@ return function(card, config)
 end
 end
 
-__M[22] = function() --[[ Elements/Divider ]]
+__M[23] = function() --[[ Elements/Divider ]]
 --!nocheck
 -- 分隔线：一条 1px 的横线，用来在长面板里分段
 
-local Creator = __require(11)
-local Theme = __require(29)
+local Creator = __require(12)
+local Theme = __require(30)
 
 return function(parent, window, registry)
 	local line = Creator.New("Frame", {
@@ -3225,7 +3686,7 @@ return function(parent, window, registry)
 end
 end
 
-__M[23] = function() --[[ Elements/Dropdown ]]
+__M[24] = function() --[[ Elements/Dropdown ]]
 --!nocheck
 --[[
     Dropdown · 下拉框（虚拟列表 + 搜索 + 单选/多选）
@@ -3241,11 +3702,11 @@ __M[23] = function() --[[ Elements/Dropdown ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local ROW_HEIGHT = 26
 local MAX_PANEL_HEIGHT = 260
@@ -3930,17 +4391,17 @@ return function(card, config)
 end
 end
 
-__M[24] = function() --[[ Elements/Input ]]
+__M[25] = function() --[[ Elements/Input ]]
 --!nocheck
 --[[
     Input · 文本输入
     可选：Numeric（只允许数字和 . -）、MaxLength、Finished（只在回车/失焦时触发回调）
 ]]
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4047,7 +4508,7 @@ return function(card, config)
 end
 end
 
-__M[25] = function() --[[ Elements/Keybind ]]
+__M[26] = function() --[[ Elements/Keybind ]]
 --!nocheck
 --[[
     Keybind · 按键绑定
@@ -4060,11 +4521,11 @@ __M[25] = function() --[[ Elements/Keybind ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4282,15 +4743,15 @@ return function(card, config)
 end
 end
 
-__M[26] = function() --[[ Elements/Paragraph ]]
+__M[27] = function() --[[ Elements/Paragraph ]]
 --!nocheck
 --[[
     Paragraph · 多行说明文字（不是一行设置，所以没有右侧控件槽）
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(parent, config, registry, window)
 	local frame = Creator.New("Frame", {
@@ -4348,7 +4809,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[27] = function() --[[ Elements/Slider ]]
+__M[28] = function() --[[ Elements/Slider ]]
 --!nocheck
 --[[
     Slider · 滑块
@@ -4357,10 +4818,10 @@ __M[27] = function() --[[ Elements/Slider ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4534,18 +4995,18 @@ return function(card, config)
 end
 end
 
-__M[28] = function() --[[ Elements/Toggle ]]
+__M[29] = function() --[[ Elements/Toggle ]]
 --!nocheck
 --[[
     Toggle · 开关
     值存在 Library.State 里，控件本身只负责画。
 ]]
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4656,14 +5117,14 @@ return function(card, config)
 end
 end
 
-__M[29] = function() --[[ Theme ]]
+__M[30] = function() --[[ Theme ]]
 --!nocheck
 -- Theme · 当前生效的调色板（一张会被原地改写的表）
 -- 组件只读这里；切换主题走 ThemeManager，不要直接改这张表。
-return __require(19).palette
+return __require(20).palette
 end
 
-__M[30] = function() --[[ Themes/Dark ]]
+__M[31] = function() --[[ Themes/Dark ]]
 --!nocheck
 -- 深色主题（Iris / Dear ImGui 默认深色，MIT © Michael-48 / SirMallard）
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
@@ -4718,7 +5179,7 @@ return {
 }
 end
 
-__M[31] = function() --[[ Themes/Light ]]
+__M[32] = function() --[[ Themes/Light ]]
 --!nocheck
 -- 浅色主题（Iris / Dear ImGui 默认浅色）
 -- 键名必须和 Dark 完全一致，否则切换时会有属性残留。
@@ -4765,7 +5226,7 @@ return {
 }
 end
 
-__M[32] = function() --[[ Tokens ]]
+__M[33] = function() --[[ Tokens ]]
 --!nocheck
 --[[
     Tokens · 尺寸与动效常量（跟颜色无关，改风格改这里）
@@ -4801,10 +5262,10 @@ return {
 }
 end
 
-__M[33] = function() --[[ Version ]]
+__M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.6.0"
+return "0.7.0"
 end
 
 return __require(1)

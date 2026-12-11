@@ -66,6 +66,20 @@ function Section.new(tab, title)
 	return self
 end
 
+-- 把控件登记进窗口的搜索索引
+function Section:_index(config, frame)
+	local window = self.Tab.Window
+	if not window or not window.RegisterSearchable or not frame then
+		return
+	end
+	window:RegisterSearchable {
+		Text = tostring(config.Text or config.Name or ""),
+		Frame = frame,
+		Tab = self.Tab,
+		Section = (type(self.Title) == "string" and self.Title ~= "") and self.Title or nil,
+	}
+end
+
 function Section:Card(config)
 	local Card = require("./Card")
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
@@ -73,40 +87,56 @@ end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	return require("../Elements/Toggle")(card, config)
+	local element = require("../Elements/Toggle")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	return require("../Elements/Slider")(card, config)
+	local element = require("../Elements/Slider")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	return require("../Elements/Dropdown")(card, config)
+	local element = require("../Elements/Dropdown")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Input(config)
 	local card = self:Card(config)
-	return require("../Elements/Input")(card, config)
+	local element = require("../Elements/Input")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Keybind(config)
 	local card = self:Card(config)
-	return require("../Elements/Keybind")(card, config)
+	local element = require("../Elements/Keybind")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Colorpicker(config)
 	local card = self:Card(config)
-	return require("../Elements/Colorpicker")(card, config)
+	local element = require("../Elements/Colorpicker")(card, config)
+	self:_index(config, card.Frame)
+	return element
 end
 
 function Section:Button(config)
-	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local button = require("../Elements/Button")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, button.Frame)
+	return button
 end
 
 function Section:Paragraph(config)
-	return require("../Elements/Paragraph")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local paragraph = require("../Elements/Paragraph")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, paragraph.Frame)
+	return paragraph
 end
 
 function Section:Divider()

@@ -38,6 +38,7 @@ function Window.new(config)
 	self._reg = Registry.new()
 	self._tabs = {}
 	self._themeAppliers = {}
+	self._searchIndex = {}
 	self.Library = config.Library
 	self.CurrentTab = nil
 	self.Focused = false
@@ -93,7 +94,7 @@ function Window.new(config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(Tokens.Padding, 0),
-		Size = UDim2.new(1, -110, 1, 0),
+		Size = UDim2.new(1, -200, 1, 0),
 		Parent = self.TitleBar,
 	})
 
@@ -203,6 +204,9 @@ function Window.new(config)
 	self._activeDropdown = nil
 	self._activeColorpicker = nil
 
+	-- ===== 搜索（标题栏输入框 + 结果面板）=====
+	self.SearchUI = require("./Search")(self)
+
 	-- ===== 手机端恢复按钮 =====
 	if Device.IsMobile() then
 		self.RestoreButton = Creator.New("TextButton", {
@@ -273,8 +277,7 @@ function Window.new(config)
 	return self
 end
 
-function Window:OnTheme(applier)
-	table.insert(self._themeAppliers, applier)
+function Window:OnTheme(applier)	table.insert(self._themeAppliers, applier)
 	return function()
 		local index = table.find(self._themeAppliers, applier)
 		if index then
@@ -283,8 +286,7 @@ function Window:OnTheme(applier)
 	end
 end
 
-function Window:RefreshTheme()
-	if self.Destroyed then
+function Window:RefreshTheme()	if self.Destroyed then
 		return
 	end
 	for _, applier in ipairs(self._themeAppliers) do
@@ -371,6 +373,109 @@ function Window:Tab(config)
 		self:SelectTab(tab)
 	end
 	return tab
+end
+
+-- ===== 搜索索引 =====
+-- 每个控件创建时登记一次：文字 + 所在 Tab/Section + 用于跳转的 Frame
+function Window:RegisterSearchable(entry)
+	if not entry or not entry.Frame then
+		return nil
+	end
+
+	local tabName = entry.Tab and entry.Tab.Name or ""
+	local section = entry.Section or ""
+
+	entry.Path = section ~= "" and (tabName .. " › " .. section) or tabName
+	entry.Query = string.lower(table.concat({ tostring(entry.Text or ""), section, tabName }, " "))
+
+	table.insert(self._searchIndex, entry)
+	return entry
+end
+
+function Window:Search(query)
+	local text = string.lower(tostring(query or ""))
+	local out = {}
+	if text == "" then
+		return out
+	end
+
+	for _, entry in ipairs(self._searchIndex) do
+		if entry.Frame and entry.Frame.Parent and string.find(entry.Query, text, 1, true) then
+			out[#out + 1] = entry
+		end
+	end
+
+	-- 前缀匹配优先，然后按文字排序
+	table.sort(out, function(left, right)
+		local leftPrefix = string.sub(left.Query, 1, #text) == text
+		local rightPrefix = string.sub(right.Query, 1, #text) == text
+		if leftPrefix ~= rightPrefix then
+			return leftPrefix
+		end
+		return tostring(left.Text) < tostring(right.Text)
+	end)
+
+	local limited = {}
+	for index = 1, math.min(#out, 24) do
+		limited[index] = out[index]
+	end
+	return limited
+end
+
+-- 跳到某个控件：切 Tab → 滚动 → 高亮闪一下
+function Window:Reveal(entry)
+	if not entry or not entry.Frame or not entry.Frame.Parent then
+		return false
+	end
+
+	self:SelectTab(entry.Tab)
+
+	local function apply()
+		local frame = entry.Frame
+		if not frame or not frame.Parent then
+			return
+		end
+
+		local content = self.Content
+		local offset = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
+		content.CanvasPosition = Vector2.new(0, math.max(0, offset - 40))
+
+		local highlight = Creator.New("Frame", {
+			Name = "SearchHighlight",
+			Size = UDim2.fromOffset(frame.AbsoluteSize.X, frame.AbsoluteSize.Y),
+			Position = UDim2.fromOffset(
+				frame.AbsolutePosition.X - self.Root.AbsolutePosition.X,
+				frame.AbsolutePosition.Y - self.Root.AbsolutePosition.Y
+			),
+			BackgroundColor3 = Theme.Accent,
+			BackgroundTransparency = 0.82,
+			BorderSizePixel = 0,
+			ZIndex = 30,
+			Parent = self.Overlay,
+		})
+		local stroke = Creator.Stroke(highlight, Theme.Accent, 0, 2)
+
+		Motion.To(highlight, { BackgroundTransparency = 1 }, 0.9)
+		Motion.To(stroke, { Transparency = 1 }, 0.9)
+
+		if type(task) == "table" and type(task.delay) == "function" then
+			task.delay(1, function()
+				if highlight and highlight.Parent then
+					highlight:Destroy()
+				end
+			end)
+		else
+			highlight:Destroy()
+		end
+	end
+
+	if type(task) == "table" and type(task.defer) == "function" then
+		task.defer(apply)
+	else
+		apply()
+	end
+
+	return true
 end
 
 function Window:SelectTab(tab)

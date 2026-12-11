@@ -1,4 +1,4 @@
-# MyUI v0.6
+# MyUI v0.7
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -11,15 +11,16 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**114.7 KB**，单文件 |
-| 模块 | 33 个（`src/` 下，可读可改） |
+| 产物 | `dist/MyUI.luau`，**125.9 KB**，单文件 |
+| 模块 | 34 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
 | 控件 | Toggle、Slider、**Dropdown**（虚拟化+搜索+多选）、Button、Input、Keybind、Colorpicker、**Paragraph**、**Divider** |
 | 框架层 | **State** 状态层、**Options** 代理、**SaveManager** 存档、**Safe** 回调保护 |
 | 反馈 | **Notify / Toast**（右上角卡片）、**Watermark**（FPS/Ping，可拖动） |
+| 查找 | **设置搜索**（Ctrl+F，跳到对应控件并高亮） |
 | 主题 | **热切换**（Dark / Light / 自定义，不重建 UI） |
 | 体验 | **Tooltip**、Tab 横向滚动、手机端行高与隐藏按钮 |
-| 未实现 | 设置搜索、窗口缩放、Tab 懒加载 |
+| 未实现 | 窗口缩放、Tab 懒加载 |
 
 ---
 
@@ -177,11 +178,10 @@ powershell -ExecutionPolicy Bypass -File publish.ps1 "改了什么"
 
 ## 下一步
 
-1. 设置搜索（跨 Tab 跳转 + 高亮）
-2. 窗口缩放（拖右下角）+ 记住位置和大小
-3. Tab 懒加载（启动只创建当前页）
-4. 输入框右键菜单（复制/粘贴/清空）
-5. 低端机降级策略（关动效/关 Tooltip 延迟）
+1. 窗口缩放（拖右下角）+ 记住位置和大小
+2. Tab 懒加载（启动只创建当前页）
+3. 输入框右键菜单（复制/粘贴/清空）
+4. 低端机降级策略（关动效/关 Tooltip 延迟）
 
 ## 归属
 

@@ -372,6 +372,35 @@ check("Watermark", function()
 	widget:Destroy() -- 重复销毁不应报错
 end)
 
+check("搜索：索引 / 匹配 / 跳转", function()
+	local window = Library:Window { Title = "SearchTest", Size = UDim2.fromOffset(500, 400) }
+	local tabA = window:Tab { Name = "AAA" }
+	local sectionA = tabA:Section("分组一")
+	sectionA:Toggle { Text = "Alpha Toggle" }
+	sectionA:Slider { Text = "Beta Slider", Max = 10 }
+
+	local tabB = window:Tab { Name = "BBB" }
+	tabB:Button { Text = "Gamma Button", Callback = function() end }
+
+	assert(#window._searchIndex >= 3, "索引没登记: " .. tostring(#window._searchIndex))
+
+	local results = window:Search("beta")
+	assert(#results >= 1, "没搜到 beta")
+	assert(string.find(results[1].Path, "AAA", 1, true) ~= nil, "路径不对: " .. tostring(results[1].Path))
+
+	assert(#window:Search("zzzzz") == 0, "不该有结果")
+	assert(#window:Search("") == 0, "空查询不该有结果")
+
+	window:SelectTab(tabB)
+	assert(window.CurrentTab == tabB)
+
+	local beta = window:Search("beta")[1]
+	assert(window:Reveal(beta) == true, "跳转失败")
+	assert(window.CurrentTab == tabA, "没切回 beta 所在的 Tab")
+
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

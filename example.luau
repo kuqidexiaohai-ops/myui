@@ -25,8 +25,8 @@ local Window = Library:Window {
 -- 加载完成提示（右上角卡片）
 Library:Notify {
 	Title = "MyUI 已加载",
-	Content = "版本 " .. Library.Version,
-	Duration = 4,
+	Content = "版本 " .. Library.Version .. " · 按 Ctrl+F 搜索设置",
+	Duration = 5,
 	Type = "success",
 }
 
