@@ -362,6 +362,11 @@ local services = {
 	TweenService = TweenService,
 	UserInputService = UserInputService,
 	CoreGui = newInstance("CoreGui"),
+	RunService = {
+		Heartbeat = newSignal(),
+		RenderStepped = newSignal(),
+	},
+	Stats = newInstance("Stats"),
 }
 
 game = {

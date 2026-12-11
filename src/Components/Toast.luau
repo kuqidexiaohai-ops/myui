@@ -1,0 +1,247 @@
+--!nocheck
+--[[
+    Toast · 右下角的通知卡片
+    - 独立 ScreenGui（窗口最小化/关闭也能用）
+    - 淡入淡出、点击关闭、自动消失
+    - 主题热切换时颜色跟着变
+]]
+
+local Env = require("../Core/Env")
+local Creator = require("../Core/Creator")
+local Motion = require("../Core/Motion")
+local Theme = require("../Theme")
+local Tokens = require("../Tokens")
+
+local Toast = {}
+
+local gui = nil
+local holder = nil
+local live = {}
+local order = 0
+local MAX_LIVE = 4
+
+local function accentColor(kind)
+	if kind == "error" then
+		return Color3.fromRGB(255, 96, 96)
+	end
+	if kind == "success" then
+		return Color3.fromRGB(90, 220, 140)
+	end
+	return Theme.Accent
+end
+
+-- 测试环境没有 task 库，就直接执行（真实 Roblox 里当然用 task.delay）
+local function schedule(seconds, callback)
+	if type(task) == "table" and type(task.delay) == "function" then
+		task.delay(seconds, callback)
+	else
+		callback()
+	end
+end
+
+local function ensure()
+	if gui and gui.Parent then
+		return
+	end
+
+	gui = Creator.New("ScreenGui", {
+		Name = "MyUI_Toasts",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1000,
+	})
+	gui.Parent = Env.Container()
+
+	holder = Creator.New("Frame", {
+		Name = "Holder",
+		Size = UDim2.new(0, 320, 1, -32),
+		Position = UDim2.new(1, -16, 0, 16),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
+		}),
+	})
+end
+
+function Toast.Push(config)
+	ensure()
+
+	config = config or {}
+	order = order + 1
+
+	local card = Creator.New("CanvasGroup", {
+		Name = "Toast",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Panel,
+		BackgroundTransparency = Theme.PanelTransparency,
+		GroupTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order,
+		Parent = holder,
+	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+		Creator.New("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 10),
+		}),
+	})
+
+	local stroke = Creator.New("UIStroke", {
+		Thickness = Tokens.Border,
+		Color = Theme.Border,
+		Transparency = Theme.BorderTransparency,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = card,
+	})
+
+	local accent = Creator.New("Frame", {
+		Name = "Accent",
+		Size = UDim2.new(0, 3, 1, -16),
+		Position = UDim2.fromOffset(0, 8),
+		BackgroundColor3 = accentColor(config.Type),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		Parent = card,
+	})
+
+	local title = Creator.New("TextLabel", {
+		Text = config.Title or "Notice",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSize,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 16),
+		LayoutOrder = 1,
+		Parent = card,
+	})
+
+	local content = Creator.New("TextLabel", {
+		Text = config.Content or "",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.TextMuted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 0),
+		LayoutOrder = 2,
+		Parent = card,
+	})
+
+	Creator.New("UIListLayout", {
+		Padding = UDim.new(0, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = card,
+	})
+
+	if content.Text == "" then
+		content.Visible = false
+	end
+
+	local entry = {
+		Card = card,
+		Accent = accent,
+		Title = title,
+		Content = content,
+		Stroke = stroke,
+		Kind = config.Type,
+		Closed = false,
+	}
+
+	table.insert(live, entry)
+
+	local function close()
+		if entry.Closed then
+			return
+		end
+		entry.Closed = true
+
+		Motion.To(card, { GroupTransparency = 1 }, 0.16)
+		schedule(0.18, function()
+			if card and card.Parent then
+				card:Destroy()
+			end
+			local index = table.find(live, entry)
+			if index then
+				table.remove(live, index)
+			end
+		end)
+	end
+
+	entry.Close = close
+
+	-- 超出上限就关掉最旧的
+	while #live > MAX_LIVE do
+		local oldest = live[1]
+		if oldest and oldest.Close then
+			oldest.Close()
+		else
+			table.remove(live, 1)
+		end
+	end
+
+	card.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			close()
+		end
+	end)
+
+	Motion.To(card, { GroupTransparency = 0 }, 0.18)
+
+	local duration = config.Duration
+	if duration == nil then
+		duration = 4
+	end
+	if duration and duration > 0 then
+		schedule(duration, close)
+	end
+
+	return entry
+end
+
+function Toast.RefreshTheme()
+	for _, entry in ipairs(live) do
+		if entry.Card and entry.Card.Parent then
+			entry.Card.BackgroundColor3 = Theme.Panel
+			entry.Title.TextColor3 = Theme.Text
+			entry.Content.TextColor3 = Theme.TextMuted
+			entry.Stroke.Color = Theme.Border
+			entry.Accent.BackgroundColor3 = accentColor(entry.Kind)
+		end
+	end
+end
+
+function Toast.Count()
+	return #live
+end
+
+function Toast.Destroy()
+	for _, entry in ipairs(live) do
+		if entry.Card and entry.Card.Parent then
+			entry.Card:Destroy()
+		end
+	end
+	table.clear(live)
+	if gui then
+		gui:Destroy()
+		gui = nil
+		holder = nil
+	end
+end
+
+return Toast

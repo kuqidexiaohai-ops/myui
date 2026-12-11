@@ -1,7 +1,34 @@
-# MyUI API 参考（v0.5）
+# MyUI API 参考（v0.6）
 
 > 单文件加载：`local Library = loadstring(game:HttpGet(LOADER))()`
 > 全部控件都写进 `Library.State`，`Library.Options[name]` 是它的代理。
+
+---
+
+## 通知 / 水印
+
+```lua
+Library:Notify {
+    Title = "已保存",        -- string
+    Content = "配置 pvp",    -- string?
+    Duration = 3,            -- 秒；0 = 不自动关闭；nil = 默认 4
+    Type = "success",        -- nil | "success" | "error"（左侧竖线颜色）
+}
+```
+通知在右上角堆叠，最多 4 条，点一下可关闭。回调报错会自动弹一条 `error` 类型通知。
+
+```lua
+local wm = Library:Watermark {
+    Text = "MyUI",                       -- 固定文字（可选）
+    Position = UDim2.fromOffset(16, 16), -- 初始位置，可拖动
+    Format = function(info)              -- 或自定义格式（每秒刷新）
+        -- info = { Version, FPS, Ping, Player, Theme }
+        return string.format("MyUI v%s | %d FPS | %s", info.Version, info.FPS, info.Player)
+    end,
+}
+wm:SetText("随便什么")   -- 切到固定文字
+wm:Destroy()
+```
 
 ---
 
@@ -112,6 +139,13 @@ Sec:Colorpicker { Name = "esp.color", Text = "Color",
 
 ```lua
 Sec:Button { Text = "执行", Tooltip = "说明", Callback = function() end }
+```
+
+### Paragraph / Divider
+
+```lua
+Sec:Paragraph { Text = "多行说明文字，会自动换行并撑高。" }
+Sec:Divider()   -- 一条 1px 分隔线
 ```
 
 ---

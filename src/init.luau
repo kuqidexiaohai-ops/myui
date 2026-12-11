@@ -18,7 +18,9 @@ local State = require("./Core/State")
 local Safe = require("./Core/Safe")
 local Device = require("./Core/Device")
 local Window = require("./Components/Window")
+local Toast = require("./Components/Toast")
 local SaveManager = require("./Addons/SaveManager")
+local Watermark = require("./Addons/Watermark")
 local Version = require("./Version")
 
 local state = State.new()
@@ -32,6 +34,7 @@ local Library = {
 	Safe = Safe,
 	Device = Device,
 	Windows = {},
+	Watermarks = {},
 }
 
 -- 兼容层：老的 Library.Options[name] 写法继续能用
@@ -62,6 +65,7 @@ function Library:SetTheme(name)
 	for _, window in ipairs(self.Windows) do
 		window:RefreshTheme()
 	end
+	Toast.RefreshTheme()
 	return true
 end
 
@@ -75,6 +79,35 @@ end
 
 function Library:GetTheme()
 	return ThemeManager.Current()
+end
+
+-- ===== 通知 =====
+-- Library:Notify{ Title = "已保存", Content = "配置 pvp", Duration = 3, Type = "success" }
+-- Type: nil(普通) / "success" / "error"
+function Library:Notify(config)
+	return Toast.Push(config)
+end
+
+Library.Toast = Library.Notify
+
+-- 回调报错时自动弹一条通知（不只是打到控制台）
+Safe.OnError = function(message)
+	pcall(function()
+		local firstLine = string.match(tostring(message), "([^\n]+)") or tostring(message)
+		Library:Notify {
+			Title = "回调报错",
+			Content = firstLine,
+			Duration = 6,
+			Type = "error",
+		}
+	end)
+end
+
+-- ===== 水印 =====
+function Library:Watermark(config)
+	local widget = Watermark.new(self, config)
+	table.insert(self.Watermarks, widget)
+	return widget
 end
 
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
@@ -115,6 +148,16 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Windows)
+
+	for index = #self.Watermarks, 1, -1 do
+		local widget = self.Watermarks[index]
+		if widget and widget.Destroy then
+			pcall(widget.Destroy, widget)
+		end
+	end
+	table.clear(self.Watermarks)
+
+	Toast.Destroy()
 	state:Clear()
 end
 

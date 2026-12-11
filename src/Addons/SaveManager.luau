@@ -56,6 +56,22 @@ function SaveManager:GetPath(name)
 	return self.Folder .. "/" .. name .. self.Extension
 end
 
+-- 反馈：优先弹 Toast，失败或没有 UI 时退回 print
+function SaveManager:Feedback(ok, message)
+	local library = self.Library
+	if library and type(library.Notify) == "function" then
+		pcall(function()
+			library:Notify {
+				Title = ok and "配置" or "配置失败",
+				Content = message,
+				Duration = ok and 3 or 5,
+				Type = ok and "success" or "error",
+			}
+		end)
+	end
+	print("[MyUI] " .. message)
+end
+
 function SaveManager:EnsureFolder()
 	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
 		return
@@ -233,7 +249,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = nameInput:GetValue()
 			local ok, err = self:Save(name)
-			print(ok and ("[MyUI] 已保存: " .. name) or ("[MyUI] 保存失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已保存: " .. name) or ("保存失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
@@ -243,7 +259,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Load(name)
-			print(ok and ("[MyUI] 已读取: " .. tostring(name)) or ("[MyUI] 读取失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已读取: " .. tostring(name)) or ("读取失败: " .. tostring(err)))
 		end,
 	}
 
@@ -252,7 +268,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Delete(name)
-			print(ok and ("[MyUI] 已删除: " .. tostring(name)) or ("[MyUI] 删除失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已删除: " .. tostring(name)) or ("删除失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
@@ -262,7 +278,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			self:SetAutoload(name)
-			print("[MyUI] 下次启动自动加载: " .. tostring(name))
+			self:Feedback(true, "下次启动自动加载: " .. tostring(name))
 		end,
 	}
 

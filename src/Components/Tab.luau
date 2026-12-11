@@ -141,4 +141,12 @@ function Tab:Colorpicker(config)
 	return self:_flat():Colorpicker(config)
 end
 
+function Tab:Paragraph(config)
+	return self:_flat():Paragraph(config)
+end
+
+function Tab:Divider()
+	return self:_flat():Divider()
+end
+
 return Tab

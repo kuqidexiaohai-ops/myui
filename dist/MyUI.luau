@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.5.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-10 11:35 UTC
-    模块数量: 29
+    MyUI v0.6.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 11:02 UTC
+    模块数量: 33
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -37,15 +37,17 @@ __M[1] = function() --[[ init ]]
       Safe         用户回调统一保护（出错不会炸 UI）
 ]]
 
-local Theme = __require(25)
-local ThemeManager = __require(17)
-local Tokens = __require(28)
-local State = __require(16)
-local Safe = __require(14)
-local Device = __require(10)
-local Window = __require(8)
+local Theme = __require(29)
+local ThemeManager = __require(19)
+local Tokens = __require(32)
+local State = __require(18)
+local Safe = __require(16)
+local Device = __require(12)
+local Window = __require(10)
+local Toast = __require(8)
 local SaveManager = __require(2)
-local Version = __require(29)
+local Watermark = __require(3)
+local Version = __require(33)
 
 local state = State.new()
 
@@ -58,6 +60,7 @@ local Library = {
 	Safe = Safe,
 	Device = Device,
 	Windows = {},
+	Watermarks = {},
 }
 
 -- 兼容层：老的 Library.Options[name] 写法继续能用
@@ -88,6 +91,7 @@ function Library:SetTheme(name)
 	for _, window in ipairs(self.Windows) do
 		window:RefreshTheme()
 	end
+	Toast.RefreshTheme()
 	return true
 end
 
@@ -101,6 +105,35 @@ end
 
 function Library:GetTheme()
 	return ThemeManager.Current()
+end
+
+-- ===== 通知 =====
+-- Library:Notify{ Title = "已保存", Content = "配置 pvp", Duration = 3, Type = "success" }
+-- Type: nil(普通) / "success" / "error"
+function Library:Notify(config)
+	return Toast.Push(config)
+end
+
+Library.Toast = Library.Notify
+
+-- 回调报错时自动弹一条通知（不只是打到控制台）
+Safe.OnError = function(message)
+	pcall(function()
+		local firstLine = string.match(tostring(message), "([^\n]+)") or tostring(message)
+		Library:Notify {
+			Title = "回调报错",
+			Content = firstLine,
+			Duration = 6,
+			Type = "error",
+		}
+	end)
+end
+
+-- ===== 水印 =====
+function Library:Watermark(config)
+	local widget = Watermark.new(self, config)
+	table.insert(self.Watermarks, widget)
+	return widget
 end
 
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
@@ -141,6 +174,16 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Windows)
+
+	for index = #self.Watermarks, 1, -1 do
+		local widget = self.Watermarks[index]
+		if widget and widget.Destroy then
+			pcall(widget.Destroy, widget)
+		end
+	end
+	table.clear(self.Watermarks)
+
+	Toast.Destroy()
 	state:Clear()
 end
 
@@ -164,8 +207,8 @@ __M[2] = function() --[[ Addons/SaveManager ]]
         Library.SaveManager:LoadAutoload()
 ]]
 
-local Env = __require(11)
-local Serializer = __require(15)
+local Env = __require(13)
+local Serializer = __require(17)
 
 local SaveManager = {}
 SaveManager.__index = SaveManager
@@ -206,6 +249,22 @@ end
 
 function SaveManager:GetPath(name)
 	return self.Folder .. "/" .. name .. self.Extension
+end
+
+-- 反馈：优先弹 Toast，失败或没有 UI 时退回 print
+function SaveManager:Feedback(ok, message)
+	local library = self.Library
+	if library and type(library.Notify) == "function" then
+		pcall(function()
+			library:Notify {
+				Title = ok and "配置" or "配置失败",
+				Content = message,
+				Duration = ok and 3 or 5,
+				Type = ok and "success" or "error",
+			}
+		end)
+	end
+	print("[MyUI] " .. message)
 end
 
 function SaveManager:EnsureFolder()
@@ -385,7 +444,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = nameInput:GetValue()
 			local ok, err = self:Save(name)
-			print(ok and ("[MyUI] 已保存: " .. name) or ("[MyUI] 保存失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已保存: " .. name) or ("保存失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
@@ -395,7 +454,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Load(name)
-			print(ok and ("[MyUI] 已读取: " .. tostring(name)) or ("[MyUI] 读取失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已读取: " .. tostring(name)) or ("读取失败: " .. tostring(err)))
 		end,
 	}
 
@@ -404,7 +463,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Delete(name)
-			print(ok and ("[MyUI] 已删除: " .. tostring(name)) or ("[MyUI] 删除失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已删除: " .. tostring(name)) or ("删除失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
@@ -414,7 +473,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			local name = currentName()
 			self:SetAutoload(name)
-			print("[MyUI] 下次启动自动加载: " .. tostring(name))
+			self:Feedback(true, "下次启动自动加载: " .. tostring(name))
 		end,
 	}
 
@@ -425,16 +484,213 @@ end
 return SaveManager
 end
 
-__M[3] = function() --[[ Components/Backdrop ]]
+__M[3] = function() --[[ Addons/Watermark ]]
+--!nocheck
+--[[
+    Watermark · 角落信息条（FPS / Ping / 版本 / 用户名），可拖动
+    用 Heartbeat 更新，不依赖 task，低开销。
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Env = __require(13)
+local Creator = __require(11)
+local Theme = __require(29)
+local Tokens = __require(32)
+
+local Watermark = {}
+
+local function readPing()
+	local ok, stats = pcall(function()
+		return game:GetService("Stats")
+	end)
+	if not ok or not stats then
+		return nil
+	end
+	local ok2, item = pcall(function()
+		return stats.Network.ServerStatsItem["Data Ping"]
+	end)
+	if not ok2 or not item then
+		return nil
+	end
+	local ok3, value = pcall(function()
+		return item:GetValue()
+	end)
+	if ok3 and type(value) == "number" then
+		return math.floor(value)
+	end
+	return nil
+end
+
+function Watermark.new(library, config)
+	config = config or {}
+
+	local gui = Creator.New("ScreenGui", {
+		Name = "MyUI_Watermark",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 999,
+	})
+	gui.Parent = Env.Container()
+
+	local label = Creator.New("TextLabel", {
+		Name = "Text",
+		Text = config.Text or ("MyUI v" .. tostring(library.Version)),
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.Text,
+		TextTransparency = Theme.TextTransparency,
+		BackgroundColor3 = Theme.Panel,
+		BackgroundTransparency = Theme.PanelTransparency,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 22),
+		Position = config.Position or UDim2.fromOffset(16, 16),
+		Parent = gui,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingLeft = UDim.new(0, 8),
+			PaddingRight = UDim.new(0, 8),
+		}),
+	})
+	Creator.Corner(label, Tokens.Radius)
+	local stroke = Creator.Stroke(label, Theme.Border, Theme.BorderTransparency)
+
+	-- 拖动
+	local dragging = false
+	local dragStart, startPos
+
+	local function bindInput(signal, handler)
+		local connection = signal:Connect(handler)
+		return connection
+	end
+
+	local conn1 = bindInput(label.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = true
+			dragStart = input.Position
+			startPos = label.Position
+		end
+	end)
+
+	local UserInputService = game:GetService("UserInputService")
+
+	local conn2 = bindInput(UserInputService.InputChanged, function(input)
+		if not dragging then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		local delta = input.Position - dragStart
+		label.Position = UDim2.fromOffset(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+	end)
+
+	local conn3 = bindInput(game:GetService("UserInputService").InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = false
+		end
+	end)
+
+	-- 每秒统计
+	local frames = 0
+	local lastClock = os.clock()
+	local fps = 60
+	local lastTheme = nil
+
+	local function format()
+		local player = Players.LocalPlayer
+		local name = player and player.Name or "?"
+		local ping = readPing()
+		local pingText = ping and (tostring(ping) .. "ms") or "—"
+
+		if type(config.Format) == "function" then
+			local ok, text = pcall(config.Format, {
+				Version = library.Version,
+				FPS = math.floor(fps),
+				Ping = ping,
+				Player = name,
+				Theme = lastTheme,
+			})
+			if ok and type(text) == "string" then
+				return text
+			end
+		end
+
+		return string.format("MyUI v%s  |  %d FPS  |  %s  |  %s", tostring(library.Version), math.floor(fps), pingText, name)
+	end
+
+	local heartbeat = RunService.Heartbeat:Connect(function()
+		frames = frames + 1
+
+		local now = os.clock()
+		if now - lastClock >= 1 then
+			fps = frames / (now - lastClock)
+			frames = 0
+			lastClock = now
+		end
+
+		-- 主题变了就重新上色
+		if lastTheme ~= library:GetTheme() then
+			lastTheme = library:GetTheme()
+			label.BackgroundColor3 = Theme.Panel
+			label.BackgroundTransparency = Theme.PanelTransparency
+			label.TextColor3 = Theme.Text
+			stroke.Color = Theme.Border
+		end
+
+		label.Text = format()
+	end)
+
+	local widget = {
+		Gui = gui,
+		Label = label,
+		Alive = true,
+	}
+
+	function widget:SetText(text)
+		config.Format = nil
+		label.Text = tostring(text)
+		config.Text = tostring(text)
+	end
+
+	function widget:Destroy()
+		if not widget.Alive then
+			return
+		end
+		widget.Alive = false
+		heartbeat:Disconnect()
+		conn1:Disconnect()
+		conn2:Disconnect()
+		conn3:Disconnect()
+		gui:Destroy()
+	end
+
+	return widget
+end
+
+return Watermark
+end
+
+__M[4] = function() --[[ Components/Backdrop ]]
 --!nocheck
 --[[
     Backdrop · 窗口底板（A 风格：纯色 + 1px 描边 + 直角）
     返回 { Frame, Stroke }，方便主题热切换时改颜色。
 ]]
 
-local Creator = __require(9)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(config)
 	local frame = Creator.New("Frame", {
@@ -455,7 +711,7 @@ return function(config)
 end
 end
 
-__M[4] = function() --[[ Components/Card ]]
+__M[5] = function() --[[ Components/Card ]]
 --!nocheck
 --[[
     Card · 一行设置的壳
@@ -465,12 +721,12 @@ __M[4] = function() --[[ Components/Card ]]
     支持 Tooltip（悬停显示说明）。
 ]]
 
-local Creator = __require(9)
-local Device = __require(10)
-local Motion = __require(12)
-local Theme = __require(25)
-local Tokens = __require(28)
-local Tooltip = __require(7)
+local Creator = __require(11)
+local Device = __require(12)
+local Motion = __require(14)
+local Theme = __require(29)
+local Tokens = __require(32)
+local Tooltip = __require(9)
 
 return function(parent, config, registry, library, window)
 	local padding = Device.Padding()
@@ -559,7 +815,7 @@ return function(parent, config, registry, library, window)
 end
 end
 
-__M[5] = function() --[[ Components/Section ]]
+__M[6] = function() --[[ Components/Section ]]
 --!nocheck
 --[[
     Section · 分组（一个标题 + 一串 Card）
@@ -568,9 +824,9 @@ __M[5] = function() --[[ Components/Section ]]
         sec:Toggle{ Text = "Enabled", Tooltip = "说明文字" }
 ]]
 
-local Creator = __require(9)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 local Section = {}
 Section.__index = Section
@@ -629,60 +885,68 @@ function Section.new(tab, title)
 end
 
 function Section:Card(config)
-	local Card = __require(4)
+	local Card = __require(5)
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
 end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	return __require(24)(card, config)
+	return __require(28)(card, config)
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	return __require(23)(card, config)
+	return __require(27)(card, config)
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	return __require(20)(card, config)
+	return __require(23)(card, config)
 end
 
 function Section:Input(config)
 	local card = self:Card(config)
-	return __require(21)(card, config)
+	return __require(24)(card, config)
 end
 
 function Section:Keybind(config)
 	local card = self:Card(config)
-	return __require(22)(card, config)
+	return __require(25)(card, config)
 end
 
 function Section:Colorpicker(config)
 	local card = self:Card(config)
-	return __require(19)(card, config)
+	return __require(21)(card, config)
 end
 
 function Section:Button(config)
-	return __require(18)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	return __require(20)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+end
+
+function Section:Paragraph(config)
+	return __require(26)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+end
+
+function Section:Divider()
+	return __require(22)(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
 return Section
 end
 
-__M[6] = function() --[[ Components/Tab ]]
+__M[7] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
     Tab · 一个标签页
     由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
 ]]
 
-local Creator = __require(9)
-local Device = __require(10)
-local Motion = __require(12)
-local Theme = __require(25)
-local Tokens = __require(28)
-local Section = __require(5)
+local Creator = __require(11)
+local Device = __require(12)
+local Motion = __require(14)
+local Theme = __require(29)
+local Tokens = __require(32)
+local Section = __require(6)
 
 local Tab = {}
 Tab.__index = Tab
@@ -745,7 +1009,7 @@ function Tab.new(window, config)
 	end)
 
 	if config.Tooltip then
-		local Tooltip = __require(7)
+		local Tooltip = __require(9)
 		local detach = Tooltip.Attach(window, self.Button, config.Tooltip)
 		if detach then
 			window._reg:Add(detach)
@@ -814,10 +1078,268 @@ function Tab:Colorpicker(config)
 	return self:_flat():Colorpicker(config)
 end
 
+function Tab:Paragraph(config)
+	return self:_flat():Paragraph(config)
+end
+
+function Tab:Divider()
+	return self:_flat():Divider()
+end
+
 return Tab
 end
 
-__M[7] = function() --[[ Components/Tooltip ]]
+__M[8] = function() --[[ Components/Toast ]]
+--!nocheck
+--[[
+    Toast · 右下角的通知卡片
+    - 独立 ScreenGui（窗口最小化/关闭也能用）
+    - 淡入淡出、点击关闭、自动消失
+    - 主题热切换时颜色跟着变
+]]
+
+local Env = __require(13)
+local Creator = __require(11)
+local Motion = __require(14)
+local Theme = __require(29)
+local Tokens = __require(32)
+
+local Toast = {}
+
+local gui = nil
+local holder = nil
+local live = {}
+local order = 0
+local MAX_LIVE = 4
+
+local function accentColor(kind)
+	if kind == "error" then
+		return Color3.fromRGB(255, 96, 96)
+	end
+	if kind == "success" then
+		return Color3.fromRGB(90, 220, 140)
+	end
+	return Theme.Accent
+end
+
+-- 测试环境没有 task 库，就直接执行（真实 Roblox 里当然用 task.delay）
+local function schedule(seconds, callback)
+	if type(task) == "table" and type(task.delay) == "function" then
+		task.delay(seconds, callback)
+	else
+		callback()
+	end
+end
+
+local function ensure()
+	if gui and gui.Parent then
+		return
+	end
+
+	gui = Creator.New("ScreenGui", {
+		Name = "MyUI_Toasts",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1000,
+	})
+	gui.Parent = Env.Container()
+
+	holder = Creator.New("Frame", {
+		Name = "Holder",
+		Size = UDim2.new(0, 320, 1, -32),
+		Position = UDim2.new(1, -16, 0, 16),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
+		}),
+	})
+end
+
+function Toast.Push(config)
+	ensure()
+
+	config = config or {}
+	order = order + 1
+
+	local card = Creator.New("CanvasGroup", {
+		Name = "Toast",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Panel,
+		BackgroundTransparency = Theme.PanelTransparency,
+		GroupTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order,
+		Parent = holder,
+	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+		Creator.New("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 10),
+		}),
+	})
+
+	local stroke = Creator.New("UIStroke", {
+		Thickness = Tokens.Border,
+		Color = Theme.Border,
+		Transparency = Theme.BorderTransparency,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = card,
+	})
+
+	local accent = Creator.New("Frame", {
+		Name = "Accent",
+		Size = UDim2.new(0, 3, 1, -16),
+		Position = UDim2.fromOffset(0, 8),
+		BackgroundColor3 = accentColor(config.Type),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		Parent = card,
+	})
+
+	local title = Creator.New("TextLabel", {
+		Text = config.Title or "Notice",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSize,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 16),
+		LayoutOrder = 1,
+		Parent = card,
+	})
+
+	local content = Creator.New("TextLabel", {
+		Text = config.Content or "",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.TextMuted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 0),
+		LayoutOrder = 2,
+		Parent = card,
+	})
+
+	Creator.New("UIListLayout", {
+		Padding = UDim.new(0, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = card,
+	})
+
+	if content.Text == "" then
+		content.Visible = false
+	end
+
+	local entry = {
+		Card = card,
+		Accent = accent,
+		Title = title,
+		Content = content,
+		Stroke = stroke,
+		Kind = config.Type,
+		Closed = false,
+	}
+
+	table.insert(live, entry)
+
+	local function close()
+		if entry.Closed then
+			return
+		end
+		entry.Closed = true
+
+		Motion.To(card, { GroupTransparency = 1 }, 0.16)
+		schedule(0.18, function()
+			if card and card.Parent then
+				card:Destroy()
+			end
+			local index = table.find(live, entry)
+			if index then
+				table.remove(live, index)
+			end
+		end)
+	end
+
+	entry.Close = close
+
+	-- 超出上限就关掉最旧的
+	while #live > MAX_LIVE do
+		local oldest = live[1]
+		if oldest and oldest.Close then
+			oldest.Close()
+		else
+			table.remove(live, 1)
+		end
+	end
+
+	card.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			close()
+		end
+	end)
+
+	Motion.To(card, { GroupTransparency = 0 }, 0.18)
+
+	local duration = config.Duration
+	if duration == nil then
+		duration = 4
+	end
+	if duration and duration > 0 then
+		schedule(duration, close)
+	end
+
+	return entry
+end
+
+function Toast.RefreshTheme()
+	for _, entry in ipairs(live) do
+		if entry.Card and entry.Card.Parent then
+			entry.Card.BackgroundColor3 = Theme.Panel
+			entry.Title.TextColor3 = Theme.Text
+			entry.Content.TextColor3 = Theme.TextMuted
+			entry.Stroke.Color = Theme.Border
+			entry.Accent.BackgroundColor3 = accentColor(entry.Kind)
+		end
+	end
+end
+
+function Toast.Count()
+	return #live
+end
+
+function Toast.Destroy()
+	for _, entry in ipairs(live) do
+		if entry.Card and entry.Card.Parent then
+			entry.Card:Destroy()
+		end
+	end
+	table.clear(live)
+	if gui then
+		gui:Destroy()
+		gui = nil
+		holder = nil
+	end
+end
+
+return Toast
+end
+
+__M[9] = function() --[[ Components/Tooltip ]]
 --!nocheck
 --[[
     Tooltip · 悬停提示
@@ -827,10 +1349,10 @@ __M[7] = function() --[[ Components/Tooltip ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Device = __require(10)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Device = __require(12)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 local Tooltip = {}
 
@@ -971,7 +1493,7 @@ end
 return Tooltip
 end
 
-__M[8] = function() --[[ Components/Window ]]
+__M[10] = function() --[[ Components/Window ]]
 --!nocheck
 --[[
     Window · 窗口主体
@@ -987,16 +1509,16 @@ __M[8] = function() --[[ Components/Window ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Device = __require(10)
-local Env = __require(11)
-local Motion = __require(12)
-local Registry = __require(13)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
-local Backdrop = __require(3)
-local Tab = __require(6)
+local Creator = __require(11)
+local Device = __require(12)
+local Env = __require(13)
+local Motion = __require(14)
+local Registry = __require(15)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
+local Backdrop = __require(4)
+local Tab = __require(7)
 
 local Window = {}
 Window.__index = Window
@@ -1395,7 +1917,7 @@ end
 return Window
 end
 
-__M[9] = function() --[[ Core/Creator ]]
+__M[11] = function() --[[ Core/Creator ]]
 --!nocheck
 --[[
     Creator · 实例工厂
@@ -1403,7 +1925,7 @@ __M[9] = function() --[[ Core/Creator ]]
     颜色在创建时就定好，不做全局重刷（那一套是它卡顿的根源）。
 ]]
 
-local Tokens = __require(28)
+local Tokens = __require(32)
 
 local Creator = {}
 
@@ -1486,8 +2008,8 @@ end
 function Creator.Separator(parent)
 	return Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = __require(25).Separator,
-		BackgroundTransparency = __require(25).SeparatorTransparency,
+		BackgroundColor3 = __require(29).Separator,
+		BackgroundTransparency = __require(29).SeparatorTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -1496,7 +2018,7 @@ end
 return Creator
 end
 
-__M[10] = function() --[[ Core/Device ]]
+__M[12] = function() --[[ Core/Device ]]
 --!nocheck
 --[[
     Device · 设备与尺寸适配
@@ -1505,7 +2027,7 @@ __M[10] = function() --[[ Core/Device ]]
 ]]
 
 local UserInputService = game:GetService("UserInputService")
-local Tokens = __require(28)
+local Tokens = __require(32)
 
 local Device = {}
 
@@ -1554,7 +2076,7 @@ end
 return Device
 end
 
-__M[11] = function() --[[ Core/Env ]]
+__M[13] = function() --[[ Core/Env ]]
 --!nocheck
 --[[
     Env · 执行器能力探测（整个库里唯一允许出现 gethui 的地方）
@@ -1611,7 +2133,7 @@ end
 return Env
 end
 
-__M[12] = function() --[[ Core/Motion ]]
+__M[14] = function() --[[ Core/Motion ]]
 --!nocheck
 --[[
     Motion · 动效（v0.1 先用 TweenService，够用且零依赖）
@@ -1620,7 +2142,7 @@ __M[12] = function() --[[ Core/Motion ]]
 ]]
 
 local TweenService = game:GetService("TweenService")
-local Tokens = __require(28)
+local Tokens = __require(32)
 
 local Motion = {}
 
@@ -1645,7 +2167,7 @@ end
 return Motion
 end
 
-__M[13] = function() --[[ Core/Registry ]]
+__M[15] = function() --[[ Core/Registry ]]
 --!nocheck
 --[[
     Registry · 生命周期登记表
@@ -1698,7 +2220,7 @@ end
 return Registry
 end
 
-__M[14] = function() --[[ Core/Safe ]]
+__M[16] = function() --[[ Core/Safe ]]
 --!nocheck
 --[[
     Safe · 回调保护
@@ -1739,7 +2261,7 @@ end
 return Safe
 end
 
-__M[15] = function() --[[ Core/Serializer ]]
+__M[17] = function() --[[ Core/Serializer ]]
 --!nocheck
 --[[
     Serializer · 把存档表变成 Lua 字面量，再还原
@@ -1830,7 +2352,7 @@ end
 return Serializer
 end
 
-__M[16] = function() --[[ Core/State ]]
+__M[18] = function() --[[ Core/State ]]
 --!nocheck
 --[[
     State · 状态层（框架的最后一根梁）
@@ -1852,7 +2374,7 @@ __M[16] = function() --[[ Core/State ]]
       Save       是否参与存档（匿名控件设 false）
 ]]
 
-local Safe = __require(14)
+local Safe = __require(16)
 
 local State = {}
 State.__index = State
@@ -2047,7 +2569,7 @@ end
 return State
 end
 
-__M[17] = function() --[[ Core/ThemeManager ]]
+__M[19] = function() --[[ Core/ThemeManager ]]
 --!nocheck
 --[[
     ThemeManager · 主题注册与切换（热切换的关键）
@@ -2057,8 +2579,8 @@ __M[17] = function() --[[ Core/ThemeManager ]]
     所以不需要重建 UI，也不会丢状态。
 ]]
 
-local Dark = __require(26)
-local Light = __require(27)
+local Dark = __require(30)
+local Light = __require(31)
 
 local ThemeManager = {
 	palette = {},
@@ -2115,19 +2637,19 @@ ThemeManager.Apply("Dark")
 return ThemeManager
 end
 
-__M[18] = function() --[[ Elements/Button ]]
+__M[20] = function() --[[ Elements/Button ]]
 --!nocheck
 --[[
     Button · 按钮（整行）
     和 Card 不同：它自己就是一行，文字居中。
 ]]
 
-local Creator = __require(9)
-local Device = __require(10)
-local Motion = __require(12)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Device = __require(12)
+local Motion = __require(14)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(parent, config, registry, window)
 	local button = { Type = "Button" }
@@ -2184,7 +2706,7 @@ return function(parent, config, registry, window)
 		end))
 
 		if config.Tooltip then
-			local detach = __require(7).Attach(window, frame, config.Tooltip)
+			local detach = __require(9).Attach(window, frame, config.Tooltip)
 			if detach then
 				registry:Add(detach)
 			end
@@ -2195,7 +2717,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[19] = function() --[[ Elements/Colorpicker ]]
+__M[21] = function() --[[ Elements/Colorpicker ]]
 --!nocheck
 --[[
     Colorpicker · 取色器
@@ -2206,10 +2728,10 @@ __M[19] = function() --[[ Elements/Colorpicker ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 local PANEL_WIDTH = 176
 local PANEL_HEIGHT = 148
@@ -2670,7 +3192,40 @@ return function(card, config)
 end
 end
 
-__M[20] = function() --[[ Elements/Dropdown ]]
+__M[22] = function() --[[ Elements/Divider ]]
+--!nocheck
+-- 分隔线：一条 1px 的横线，用来在长面板里分段
+
+local Creator = __require(11)
+local Theme = __require(29)
+
+return function(parent, window, registry)
+	local line = Creator.New("Frame", {
+		Name = "Divider",
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		Parent = parent,
+	})
+
+	if window and registry then
+		registry:Add(window:OnTheme(function()
+			line.BackgroundColor3 = Theme.Separator
+			line.BackgroundTransparency = Theme.SeparatorTransparency
+		end))
+	end
+
+	return {
+		Frame = line,
+		Destroy = function()
+			line:Destroy()
+		end,
+	}
+end
+end
+
+__M[23] = function() --[[ Elements/Dropdown ]]
 --!nocheck
 --[[
     Dropdown · 下拉框（虚拟列表 + 搜索 + 单选/多选）
@@ -2686,11 +3241,11 @@ __M[20] = function() --[[ Elements/Dropdown ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Motion = __require(12)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Motion = __require(14)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 local ROW_HEIGHT = 26
 local MAX_PANEL_HEIGHT = 260
@@ -3375,17 +3930,17 @@ return function(card, config)
 end
 end
 
-__M[21] = function() --[[ Elements/Input ]]
+__M[24] = function() --[[ Elements/Input ]]
 --!nocheck
 --[[
     Input · 文本输入
     可选：Numeric（只允许数字和 . -）、MaxLength、Finished（只在回车/失焦时触发回调）
 ]]
 
-local Creator = __require(9)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(card, config)
 	local state = card.Library.State
@@ -3492,7 +4047,7 @@ return function(card, config)
 end
 end
 
-__M[22] = function() --[[ Elements/Keybind ]]
+__M[25] = function() --[[ Elements/Keybind ]]
 --!nocheck
 --[[
     Keybind · 按键绑定
@@ -3505,11 +4060,11 @@ __M[22] = function() --[[ Elements/Keybind ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Motion = __require(12)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Motion = __require(14)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(card, config)
 	local state = card.Library.State
@@ -3727,7 +4282,73 @@ return function(card, config)
 end
 end
 
-__M[23] = function() --[[ Elements/Slider ]]
+__M[26] = function() --[[ Elements/Paragraph ]]
+--!nocheck
+--[[
+    Paragraph · 多行说明文字（不是一行设置，所以没有右侧控件槽）
+]]
+
+local Creator = __require(11)
+local Theme = __require(29)
+local Tokens = __require(32)
+
+return function(parent, config, registry, window)
+	local frame = Creator.New("Frame", {
+		Name = "Paragraph",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = parent,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingTop = UDim.new(0, 2),
+			PaddingBottom = UDim.new(0, 2),
+		}),
+	})
+
+	local label = Creator.New("TextLabel", {
+		Name = "Text",
+		Text = config.Text or "",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = Theme.TextMutedTransparency,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 0),
+		Parent = frame,
+	})
+
+	local paragraph = { Type = "Paragraph", Frame = frame, Label = label }
+
+	if window and registry then
+		registry:Add(window:OnTheme(function()
+			label.TextColor3 = Theme.TextMuted
+			label.TextTransparency = Theme.TextMutedTransparency
+			label.TextSize = Tokens.FontSizeSmall
+		end))
+	end
+
+	function paragraph:SetText(text)
+		label.Text = tostring(text or "")
+	end
+
+	function paragraph:GetText()
+		return label.Text
+	end
+
+	function paragraph:Destroy()
+		frame:Destroy()
+	end
+
+	return paragraph
+end
+end
+
+__M[27] = function() --[[ Elements/Slider ]]
 --!nocheck
 --[[
     Slider · 滑块
@@ -3736,10 +4357,10 @@ __M[23] = function() --[[ Elements/Slider ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(9)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(card, config)
 	local state = card.Library.State
@@ -3913,18 +4534,18 @@ return function(card, config)
 end
 end
 
-__M[24] = function() --[[ Elements/Toggle ]]
+__M[28] = function() --[[ Elements/Toggle ]]
 --!nocheck
 --[[
     Toggle · 开关
     值存在 Library.State 里，控件本身只负责画。
 ]]
 
-local Creator = __require(9)
-local Motion = __require(12)
-local Safe = __require(14)
-local Theme = __require(25)
-local Tokens = __require(28)
+local Creator = __require(11)
+local Motion = __require(14)
+local Safe = __require(16)
+local Theme = __require(29)
+local Tokens = __require(32)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4035,14 +4656,14 @@ return function(card, config)
 end
 end
 
-__M[25] = function() --[[ Theme ]]
+__M[29] = function() --[[ Theme ]]
 --!nocheck
 -- Theme · 当前生效的调色板（一张会被原地改写的表）
 -- 组件只读这里；切换主题走 ThemeManager，不要直接改这张表。
-return __require(17).palette
+return __require(19).palette
 end
 
-__M[26] = function() --[[ Themes/Dark ]]
+__M[30] = function() --[[ Themes/Dark ]]
 --!nocheck
 -- 深色主题（Iris / Dear ImGui 默认深色，MIT © Michael-48 / SirMallard）
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
@@ -4097,7 +4718,7 @@ return {
 }
 end
 
-__M[27] = function() --[[ Themes/Light ]]
+__M[31] = function() --[[ Themes/Light ]]
 --!nocheck
 -- 浅色主题（Iris / Dear ImGui 默认浅色）
 -- 键名必须和 Dark 完全一致，否则切换时会有属性残留。
@@ -4144,7 +4765,7 @@ return {
 }
 end
 
-__M[28] = function() --[[ Tokens ]]
+__M[32] = function() --[[ Tokens ]]
 --!nocheck
 --[[
     Tokens · 尺寸与动效常量（跟颜色无关，改风格改这里）
@@ -4180,10 +4801,10 @@ return {
 }
 end
 
-__M[29] = function() --[[ Version ]]
+__M[33] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.5.1"
+return "0.6.0"
 end
 
 return __require(1)

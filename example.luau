@@ -1,6 +1,6 @@
 --!nocheck
 --[[
-    MyUI 使用示例（v0.5 · 全部控件 + 主题热切换 + Tooltip + 存档）
+    MyUI 使用示例（v0.6 · 全部控件 + 通知 + 水印 + 主题热切换 + 存档）
     ─────────────────────────────────────────────
     直接整段复制进执行器即可，不需要别的文件。
 
@@ -11,14 +11,34 @@
 local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/loader.luau"))()
 print("[MyUI] 库已加载 v" .. Library.Version)
 
+-- 水印（左上角，可拖动）
+local watermark = Library:Watermark {
+	Position = UDim2.fromOffset(16, 16),
+}
+
+-- ===== 窗口 =====
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
 	Size = UDim2.fromOffset(640, 460),
 }
 
+-- 加载完成提示（右上角卡片）
+Library:Notify {
+	Title = "MyUI 已加载",
+	Content = "版本 " .. Library.Version,
+	Duration = 4,
+	Type = "success",
+}
+
 -- ===== Tab 1：Combat =====
 local Combat = Window:Tab { Name = "Combat" }
 local Aimbot = Combat:Section("Aimbot")
+
+Aimbot:Paragraph {
+	Text = "这里是说明文字，可以换行。\n提示：控件支持 Tooltip，鼠标悬停可看详情。",
+}
+
+Aimbot:Divider()
 
 Aimbot:Toggle {
 	Name = "aimbot.enabled",
@@ -26,7 +46,11 @@ Aimbot:Toggle {
 	Tooltip = "打开后开始自动瞄准（示例，不会真的做事）",
 	Default = false,
 	Callback = function(value)
-		print("[MyUI] aimbot.enabled =", value)
+		Library:Notify {
+			Title = "Aimbot",
+			Content = value and "已开启" or "已关闭",
+			Duration = 2,
+		}
 	end,
 }
 
@@ -36,9 +60,6 @@ Aimbot:Keybind {
 	Tooltip = "点一下，然后按你要绑定的键",
 	Default = "RightControl",
 	Mode = "Toggle",
-	Callback = function(state)
-		print("[MyUI] 按键触发，状态 =", state)
-	end,
 }
 
 Aimbot:Slider {
@@ -78,9 +99,6 @@ Esp:Colorpicker {
 	Text = "Box Color",
 	Tooltip = "拖动方块和色相条",
 	Default = Color3.fromRGB(96, 205, 255),
-	Callback = function(color)
-		print("[MyUI] 颜色 =", color)
-	end,
 }
 
 Esp:Input {
@@ -91,9 +109,6 @@ Esp:Input {
 	MaxLength = 16,
 	Finished = true,
 	Tooltip = "只在回车/失焦时触发",
-	Callback = function(value)
-		print("[MyUI] 名称 =", value)
-	end,
 }
 
 Esp:Button {
@@ -110,7 +125,11 @@ Esp:Button {
 			Values = values,
 			Searchable = true,
 		}
-		print("[MyUI] 已生成，点右侧下拉试试搜索/滚动")
+		Library:Notify {
+			Title = "已生成",
+			Content = "点右侧下拉试试搜索和滚动",
+			Duration = 3,
+		}
 	end,
 }
 
@@ -127,7 +146,12 @@ Appearance:Dropdown {
 	Default = Library:GetTheme(),
 	Callback = function(name)
 		local ok, err = Library:SetTheme(name)
-		print(ok and ("[MyUI] 主题已切换: " .. name) or ("[MyUI] 切换失败: " .. tostring(err)))
+		Library:Notify {
+			Title = "主题",
+			Content = ok and ("已切换到 " .. name) or tostring(err),
+			Duration = 2,
+			Type = ok and "success" or "error",
+		}
 	end,
 }
 
@@ -138,6 +162,17 @@ Appearance:Input {
 	Finished = true,
 	Callback = function(value)
 		Window.Title.Text = value
+		watermark:SetText("MyUI v" .. Library.Version .. "  |  " .. value)
+	end,
+}
+
+Appearance:Divider()
+
+Appearance:Button {
+	Text = "弹一个错误回调（测试保护）",
+	Tooltip = "不会崩，只会弹一条错误通知",
+	Callback = function()
+		error("这是一次故意触发的回调错误")
 	end,
 }
 
@@ -146,7 +181,7 @@ Library.SaveManager:BuildSection(Settings)
 
 local loaded, loadError = Library.SaveManager:LoadAutoload()
 if loaded then
-	print("[MyUI] 已自动加载配置")
+	Library:Notify { Title = "配置", Content = "已自动加载", Duration = 3, Type = "success" }
 elseif loadError then
 	print("[MyUI] 未自动加载：", loadError)
 end
@@ -158,4 +193,4 @@ Library.State:On("aimbot.enabled", function(value)
 	end
 end)
 
-print("[MyUI] Library:SetTheme('Light') 可切换主题；Library:SaveManager:Save('name') 存档")
+print("[MyUI] 试试点『弹一个错误回调』——界面不会崩，右上角会弹错误通知")

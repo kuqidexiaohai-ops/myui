@@ -105,4 +105,12 @@ function Section:Button(config)
 	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 end
 
+function Section:Paragraph(config)
+	return require("../Elements/Paragraph")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+end
+
+function Section:Divider()
+	return require("../Elements/Divider")(self.Body, self.Tab.Window, self.Tab.Window._reg)
+end
+
 return Section

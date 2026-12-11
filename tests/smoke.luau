@@ -340,6 +340,38 @@ check("手机端适配工具", function()
 	assert(size.X and size.X.Offset == 640, "桌面默认宽度不对")
 end)
 
+check("Paragraph / Divider", function()
+	local paragraph = Section:Paragraph { Text = "这是一段多行说明\n第二行" }
+	assert(paragraph:GetText():find("多行", 1, true) ~= nil, "文字没设置")
+	paragraph:SetText("改了")
+	assert(paragraph:GetText() == "改了")
+
+	local divider = Section:Divider()
+	assert(divider.Frame ~= nil, "分隔线没创建")
+end)
+
+check("Notify / Toast", function()
+	local toast = Library:Notify {
+		Title = "已保存",
+		Content = "配置 pvp",
+		Duration = 0, -- 不自动关闭，方便断言
+		Type = "success",
+	}
+	assert(toast ~= nil, "没有返回 toast")
+	assert(Library.Toast ~= nil, "别名没挂上")
+	assert(toast.Card ~= nil, "toast 卡片没创建")
+	toast.Close()
+end)
+
+check("Watermark", function()
+	local widget = Library:Watermark { Position = UDim2.fromOffset(20, 20) }
+	assert(widget ~= nil, "没创建")
+	assert(widget.Label ~= nil, "没有文字")
+	assert(widget.Label.Text:find("MyUI v", 1, true) ~= nil, "水印文字不对: " .. tostring(widget.Label.Text))
+	widget:Destroy()
+	widget:Destroy() -- 重复销毁不应报错
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
