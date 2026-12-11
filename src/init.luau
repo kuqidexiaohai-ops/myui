@@ -14,6 +14,8 @@
 local Theme = require("./Theme")
 local ThemeManager = require("./Core/ThemeManager")
 local Tokens = require("./Tokens")
+local Creator = require("./Core/Creator")
+local Env = require("./Core/Env")
 local State = require("./Core/State")
 local Safe = require("./Core/Safe")
 local Device = require("./Core/Device")
@@ -22,6 +24,8 @@ local Toast = require("./Components/Toast")
 local SaveManager = require("./Addons/SaveManager")
 local Watermark = require("./Addons/Watermark")
 local Version = require("./Version")
+
+local UserInputService = game:GetService("UserInputService")
 
 local state = State.new()
 
@@ -110,6 +114,94 @@ function Library:Watermark(config)
 	return widget
 end
 
+-- ===== 显示 / 隐藏 =====
+-- 隐藏后屏幕右侧会出现一个 44×44 的 "UI" 按钮，点它恢复
+Library.UIVisible = true
+Library.ToggleKey = Enum.KeyCode.RightControl
+
+local toggleGui
+local toggleButton
+local toggleKeyConnection
+
+local function ensureToggleButton()
+	if toggleGui and toggleGui.Parent then
+		return toggleButton
+	end
+
+	toggleGui = Creator.New("ScreenGui", {
+		Name = "MyUI_Toggle",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1002,
+	})
+	toggleGui.Parent = Env.Container()
+
+	toggleButton = Creator.New("TextButton", {
+		Name = "Toggle",
+		Text = "UI",
+		FontFace = Creator.Font(),
+		TextSize = 12,
+		TextColor3 = Theme.Text,
+		BackgroundColor3 = Theme.TitleBg,
+		BackgroundTransparency = Theme.TitleBgTransparency,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.new(1, -60, 0.5, -22),
+		Visible = false,
+		Parent = toggleGui,
+	})
+	Creator.Corner(toggleButton, Tokens.Radius)
+	Creator.Stroke(toggleButton, Theme.Border, Theme.BorderTransparency)
+
+	toggleButton.MouseButton1Click:Connect(function()
+		Library:ToggleUI()
+	end)
+
+	return toggleButton
+end
+
+function Library:SetUIVisible(visible)
+	visible = visible ~= false
+	self.UIVisible = visible
+
+	for _, window in ipairs(self.Windows) do
+		if window.Root then
+			window.Root.Visible = visible
+		end
+	end
+
+	local button = ensureToggleButton()
+	button.Visible = not visible
+	return visible
+end
+
+function Library:ToggleUI()
+	return self:SetUIVisible(not self.UIVisible)
+end
+
+function Library:SetToggleKey(key)
+	if typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode then
+		self.ToggleKey = key
+		return true
+	end
+	return false
+end
+
+toggleKeyConnection = UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode ~= Library.ToggleKey then
+		return
+	end
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if #Library.Windows == 0 then
+		return
+	end
+	Library:ToggleUI()
+end)
+
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
 -- 注意：某些环境（如 luau CLI / 部分执行器）的 _G 是只读表，必须 pcall + getgenv 兜底
 local function globalEnv()
@@ -156,6 +248,16 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Watermarks)
+
+	if toggleKeyConnection then
+		toggleKeyConnection:Disconnect()
+		toggleKeyConnection = nil
+	end
+	if toggleGui then
+		toggleGui:Destroy()
+		toggleGui = nil
+		toggleButton = nil
+	end
 
 	Toast.Destroy()
 	state:Clear()

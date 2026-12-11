@@ -15,6 +15,7 @@ print("[MyUI] 库已加载 v" .. Library.Version)
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
 	Size = UDim2.fromOffset(640, 460),
+	MinimizeKey = Enum.KeyCode.P, -- 和全局显示/隐藏键（RightControl）分开
 }
 
 -- 加载完成提示（右上角卡片）
@@ -175,6 +176,27 @@ Appearance:Button {
 	Text = "弹一个错误回调（测试保护）",
 	Callback = function()
 		error("这是一次故意触发的回调错误")
+	end,
+}
+
+local Interface = Settings:Section("界面")
+
+Interface:Keybind {
+	Name = "ui.togglekey",
+	Text = "显示 / 隐藏界面",
+	Default = "RightControl",
+	Mode = "Toggle",
+	ChangedCallback = function(newKey)
+		if Enum.KeyCode[newKey] then
+			Library:SetToggleKey(Enum.KeyCode[newKey])
+		end
+	end,
+}
+
+Interface:Button {
+	Text = "隐藏界面（右侧 UI 按钮恢复）",
+	Callback = function()
+		Library:SetUIVisible(false)
 	end,
 }
 

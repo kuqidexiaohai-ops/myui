@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.11.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 14:47 UTC
+    MyUI v0.12.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 14:56 UTC
     模块数量: 33
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -40,6 +40,8 @@ __M[1] = function() --[[ init ]]
 local Theme = __require(29)
 local ThemeManager = __require(19)
 local Tokens = __require(32)
+local Creator = __require(11)
+local Env = __require(13)
 local State = __require(18)
 local Safe = __require(16)
 local Device = __require(12)
@@ -48,6 +50,8 @@ local Toast = __require(9)
 local SaveManager = __require(2)
 local Watermark = __require(3)
 local Version = __require(33)
+
+local UserInputService = game:GetService("UserInputService")
 
 local state = State.new()
 
@@ -136,6 +140,94 @@ function Library:Watermark(config)
 	return widget
 end
 
+-- ===== 显示 / 隐藏 =====
+-- 隐藏后屏幕右侧会出现一个 44×44 的 "UI" 按钮，点它恢复
+Library.UIVisible = true
+Library.ToggleKey = Enum.KeyCode.RightControl
+
+local toggleGui
+local toggleButton
+local toggleKeyConnection
+
+local function ensureToggleButton()
+	if toggleGui and toggleGui.Parent then
+		return toggleButton
+	end
+
+	toggleGui = Creator.New("ScreenGui", {
+		Name = "MyUI_Toggle",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1002,
+	})
+	toggleGui.Parent = Env.Container()
+
+	toggleButton = Creator.New("TextButton", {
+		Name = "Toggle",
+		Text = "UI",
+		FontFace = Creator.Font(),
+		TextSize = 12,
+		TextColor3 = Theme.Text,
+		BackgroundColor3 = Theme.TitleBg,
+		BackgroundTransparency = Theme.TitleBgTransparency,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.new(1, -60, 0.5, -22),
+		Visible = false,
+		Parent = toggleGui,
+	})
+	Creator.Corner(toggleButton, Tokens.Radius)
+	Creator.Stroke(toggleButton, Theme.Border, Theme.BorderTransparency)
+
+	toggleButton.MouseButton1Click:Connect(function()
+		Library:ToggleUI()
+	end)
+
+	return toggleButton
+end
+
+function Library:SetUIVisible(visible)
+	visible = visible ~= false
+	self.UIVisible = visible
+
+	for _, window in ipairs(self.Windows) do
+		if window.Root then
+			window.Root.Visible = visible
+		end
+	end
+
+	local button = ensureToggleButton()
+	button.Visible = not visible
+	return visible
+end
+
+function Library:ToggleUI()
+	return self:SetUIVisible(not self.UIVisible)
+end
+
+function Library:SetToggleKey(key)
+	if typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode then
+		self.ToggleKey = key
+		return true
+	end
+	return false
+end
+
+toggleKeyConnection = UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode ~= Library.ToggleKey then
+		return
+	end
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if #Library.Windows == 0 then
+		return
+	end
+	Library:ToggleUI()
+end)
+
 -- 热重载：如果上一次注入还在，先销毁（这样改完代码重跑不会叠出两个窗口）
 -- 注意：某些环境（如 luau CLI / 部分执行器）的 _G 是只读表，必须 pcall + getgenv 兜底
 local function globalEnv()
@@ -182,6 +274,16 @@ function Library:Destroy()
 		end
 	end
 	table.clear(self.Watermarks)
+
+	if toggleKeyConnection then
+		toggleKeyConnection:Disconnect()
+		toggleKeyConnection = nil
+	end
+	if toggleGui then
+		toggleGui:Destroy()
+		toggleGui = nil
+		toggleButton = nil
+	end
 
 	Toast.Destroy()
 	state:Clear()
@@ -1103,6 +1205,11 @@ return function(window)
 
 			window._reg:Connect(frame.MouseEnter, function()
 				Motion.To(frame, { BackgroundTransparency = 0.82 }, Tokens.AnimFast)
+				-- 关键：鼠标移到结果上就主动释放输入焦点。
+				-- 否则「点击输入框外部」的第一下会被引擎用来取消聚焦，结果行收不到点击。
+				pcall(function()
+					box:ReleaseFocus()
+				end)
 			end)
 			window._reg:Connect(frame.MouseLeave, function()
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
@@ -1215,11 +1322,20 @@ return function(window)
 		then
 			return
 		end
+		-- 鼠标坐标与开启 IgnoreGuiInset 的 GUI 坐标可能差一个顶栏高度，
+		-- 所以这里用「行自身绝对坐标 ± 顶栏容差」来判断，宁可多判也不漏判
+		local position = input.Position
 		for _, row in ipairs(rows) do
-			if row.Entry and row.Frame.Visible and inside(row.Frame, input.Position) then
-				print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
-				search.Reveal(row.Entry)
-				return
+			if row.Entry and row.Frame.Visible then
+				local absolute = row.Frame.AbsolutePosition
+				local size = row.Frame.AbsoluteSize
+				local insideX = position.X >= absolute.X and position.X <= absolute.X + size.X
+				local insideY = position.Y >= absolute.Y - 40 and position.Y <= absolute.Y + size.Y + 40
+				if insideX and insideY then
+					print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
+					search.Reveal(row.Entry)
+					return
+				end
 			end
 		end
 	end)
@@ -1487,19 +1603,7 @@ function Tab.new(window, config)
 		}),
 	})
 
-	-- 选中时左侧的强调条
-	self.Indicator = Creator.New("Frame", {
-		Name = "Indicator",
-		Size = UDim2.new(0, 2, 0, 16),
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = Theme.AccentTransparency,
-		BorderSizePixel = 0,
-		Visible = false,
-		Parent = self.TabButton,
-	})
-
+	-- 选中时靠背景色区分，不再画额外的竖条
 	self.Container = Creator.New("Frame", {
 		Name = self.Name .. "Content",
 		Size = UDim2.new(1, 0, 0, 0),
@@ -1531,7 +1635,6 @@ function Tab.new(window, config)
 
 	window._reg:Add(window:OnTheme(function()
 		self:SetSelected(self.Selected, true)
-		self.Indicator.BackgroundColor3 = Theme.Accent
 	end))
 
 	self:SetSelected(false)
@@ -1549,13 +1652,11 @@ function Tab:SetSelected(selected, force)
 		self.TabButton.TextColor3 = Theme.Text
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
-		self.Indicator.Visible = true
 		self.Container.Visible = true
 	else
 		self.TabButton.TextColor3 = Theme.TextMuted
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = 1
-		self.Indicator.Visible = false
 		self.Container.Visible = false
 	end
 end
@@ -5562,7 +5663,7 @@ end
 __M[33] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.11.0"
+return "0.12.0"
 end
 
 return __require(1)

@@ -265,6 +265,11 @@ return function(window)
 
 			window._reg:Connect(frame.MouseEnter, function()
 				Motion.To(frame, { BackgroundTransparency = 0.82 }, Tokens.AnimFast)
+				-- 关键：鼠标移到结果上就主动释放输入焦点。
+				-- 否则「点击输入框外部」的第一下会被引擎用来取消聚焦，结果行收不到点击。
+				pcall(function()
+					box:ReleaseFocus()
+				end)
 			end)
 			window._reg:Connect(frame.MouseLeave, function()
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
@@ -377,11 +382,20 @@ return function(window)
 		then
 			return
 		end
+		-- 鼠标坐标与开启 IgnoreGuiInset 的 GUI 坐标可能差一个顶栏高度，
+		-- 所以这里用「行自身绝对坐标 ± 顶栏容差」来判断，宁可多判也不漏判
+		local position = input.Position
 		for _, row in ipairs(rows) do
-			if row.Entry and row.Frame.Visible and inside(row.Frame, input.Position) then
-				print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
-				search.Reveal(row.Entry)
-				return
+			if row.Entry and row.Frame.Visible then
+				local absolute = row.Frame.AbsolutePosition
+				local size = row.Frame.AbsoluteSize
+				local insideX = position.X >= absolute.X and position.X <= absolute.X + size.X
+				local insideY = position.Y >= absolute.Y - 40 and position.Y <= absolute.Y + size.Y + 40
+				if insideX and insideY then
+					print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
+					search.Reveal(row.Entry)
+					return
+				end
 			end
 		end
 	end)

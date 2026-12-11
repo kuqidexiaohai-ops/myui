@@ -43,19 +43,7 @@ function Tab.new(window, config)
 		}),
 	})
 
-	-- 选中时左侧的强调条
-	self.Indicator = Creator.New("Frame", {
-		Name = "Indicator",
-		Size = UDim2.new(0, 2, 0, 16),
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = Theme.AccentTransparency,
-		BorderSizePixel = 0,
-		Visible = false,
-		Parent = self.TabButton,
-	})
-
+	-- 选中时靠背景色区分，不再画额外的竖条
 	self.Container = Creator.New("Frame", {
 		Name = self.Name .. "Content",
 		Size = UDim2.new(1, 0, 0, 0),
@@ -87,7 +75,6 @@ function Tab.new(window, config)
 
 	window._reg:Add(window:OnTheme(function()
 		self:SetSelected(self.Selected, true)
-		self.Indicator.BackgroundColor3 = Theme.Accent
 	end))
 
 	self:SetSelected(false)
@@ -105,13 +92,11 @@ function Tab:SetSelected(selected, force)
 		self.TabButton.TextColor3 = Theme.Text
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
-		self.Indicator.Visible = true
 		self.Container.Visible = true
 	else
 		self.TabButton.TextColor3 = Theme.TextMuted
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = 1
-		self.Indicator.Visible = false
 		self.Container.Visible = false
 	end
 end

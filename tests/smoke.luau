@@ -519,6 +519,26 @@ check("搜索：回车（UIS 通道）能跳转", function()
 	window:Destroy()
 end)
 
+check("全局显示 / 隐藏", function()
+	local window = Library:Window { Title = "ToggleUI", Size = UDim2.fromOffset(500, 400) }
+	assert(window.Root.Visible == true, "初始应可见")
+
+	assert(Library:SetUIVisible(false) == false, "隐藏失败")
+	assert(window.Root.Visible == false, "窗口没隐藏")
+
+	assert(Library:SetUIVisible(true) == true, "显示失败")
+	assert(window.Root.Visible == true, "窗口没恢复")
+
+	window:Destroy()
+end)
+
+check("Tab 不再有额外竖条", function()
+	local window = Library:Window { Title = "NoBar", Size = UDim2.fromOffset(500, 400) }
+	local tab = window:Tab { Name = "A" }
+	assert(tab.Indicator == nil, "竖条应该已经删掉")
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

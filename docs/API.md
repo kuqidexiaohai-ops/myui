@@ -7,6 +7,18 @@
 
 ## 通知 / 水印
 
+### 显示 / 隐藏整个界面
+
+```lua
+Library:SetUIVisible(false)          -- 隐藏（屏幕右侧出现 44×44 的 "UI" 按钮）
+Library:SetUIVisible(true)           -- 显示
+Library:ToggleUI()                   -- 切换
+Library:SetToggleKey(Enum.KeyCode.RightControl)   -- 改快捷键（默认 RightControl）
+```
+
+> 快捷键只在没有输入框聚焦时生效。窗口标题栏的 × 是**销毁**，隐藏请用上面的方式。
+> 单个窗口的最小化键另外由 `Window { MinimizeKey = ... }` 控制。
+
 ```lua
 Library:Notify {
     Title = "已保存",        -- string
