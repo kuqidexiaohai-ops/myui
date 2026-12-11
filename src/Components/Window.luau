@@ -399,6 +399,9 @@ function Window:SetCollapsed(value, force)
 	self.Collapsed = value
 
 	if value then
+		if self.SearchUI then
+			self.SearchUI:Close()
+		end
 		self._expandedSize = self.Root.Size
 		self.Root.Size = UDim2.fromOffset(self.Root.Size.X.Offset, Tokens.TitleHeight + 1)
 		self.TabBar.Visible = false

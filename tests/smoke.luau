@@ -428,7 +428,7 @@ check("搜索：索引 / 匹配 / 跳转", function()
 	window:Destroy()
 end)
 
-check("搜索面板高度受行数上限约束", function()
+check("搜索视图铺在窗口内部", function()
 	local window = Library:Window { Title = "PanelTest", Size = UDim2.fromOffset(500, 400) }
 	local tab = window:Tab { Name = "Many" }
 	local section = tab:Section("列表")
@@ -436,18 +436,50 @@ check("搜索面板高度受行数上限约束", function()
 		section:Toggle { Text = "Item " .. index }
 	end
 
-	assert(window.SearchUI ~= nil, "桌面端应该有搜索 UI")
 	window.SearchUI:SetQuery("item")
 
-	local panel = window.SearchUI.Panel
-	assert(panel ~= nil, "面板没创建")
-	assert(panel.Visible == true, "面板没显示")
-	assert(panel.Size.Y.Offset <= 12 * 26 + 8, "面板高度超了（会撑出空白大块）: " .. tostring(panel.Size.Y.Offset))
+	local view = window.SearchUI.Panel
+	assert(view ~= nil, "视图没创建")
+	assert(view.Visible == true, "视图没显示")
+	assert(view.Size.X.Scale == 1, "视图应该铺满窗口宽度")
+	assert(view.Position.Y.Offset == Library.Tokens.TitleHeight + 1, "视图应紧贴标题栏下方")
 
-	window.SearchUI:SetQuery("zzzz")
-	assert(window.SearchUI.Panel.Size.Y.Offset <= 26 + 8, "空结果面板高度不对")
+	local visible = 0
+	for _, row in ipairs(window.SearchUI.Rows) do
+		if row.Frame.Visible then
+			visible = visible + 1
+		end
+	end
+	assert(visible <= 10, "结果行数超过上限: " .. tostring(visible))
 
 	window:Destroy()
+end)
+
+check("滑块数值可以直接输入", function()
+	local window = Library:Window { Title = "SliderInput", Size = UDim2.fromOffset(500, 400) }
+	local tab = window:Tab { Name = "A" }
+	local slider = tab:Slider { Text = "精确值", Min = 0, Max = 100, Default = 10 }
+
+	local valueBox = slider:GetValueBox()
+	assert(valueBox ~= nil, "数值框没创建")
+
+	valueBox.Text = "42"
+	valueBox.FocusLost:Fire(true)
+	assert(slider:GetValue() == 42, "没应用输入值: " .. tostring(slider:GetValue()))
+
+	valueBox.Text = "abc"
+	valueBox.FocusLost:Fire(true)
+	assert(slider:GetValue() == 42, "非法输入不应该改值")
+
+	window:Destroy()
+end)
+
+check("通知强调色跟随主题", function()
+	Library:ApplyBaseColor(Color3.fromRGB(255, 0, 0))
+	local toast = Library:Notify { Title = "T", Content = "C", Duration = 0 }
+	assert(toast.Accent.BackgroundColor3.R > 0.9, "通知没跟随主题色")
+	toast.Close()
+	Library:SetTheme("Dark")
 end)
 
 check("窗口几何：设置 / 读取", function()

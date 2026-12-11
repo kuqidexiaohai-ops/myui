@@ -28,9 +28,7 @@ local function accentColor(kind)
 	if kind == "error" then
 		return Color3.fromRGB(255, 96, 96)
 	end
-	if kind == "success" then
-		return Color3.fromRGB(90, 220, 140)
-	end
+	-- 正常 / 成功都用主题色，这样换主题时通知也跟着变
 	return Theme.Accent
 end
 

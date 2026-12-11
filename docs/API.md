@@ -90,14 +90,24 @@ local Window = Library:Window {
 
 ### 搜索
 
-标题栏自带搜索框（桌面端）：
+标题栏右侧有个**放大镜按钮**，点它会在窗口内部铺一层搜索视图（覆盖侧栏+内容，不悬浮、不会跑到窗口外）：
 
-- **Ctrl+F** 聚焦搜索框
+- 输入框在视图顶部，打开即自动聚焦
 - 输入即筛选，匹配「控件文字 / 分组名 / Tab 名」，前缀匹配优先
-- **点击结果直接跳转**；**回车不跳转**（避免输入 `f` 顺手回车就跳走）
-- 跳转后输入框会自动清空，方便直接输入下一个关键词
-- 结果面板始终夹在**窗口内部**，不会跑到窗口外面
-- **Esc** 关闭
+- **点击结果直接跳转**；**回车不跳转**（避免误触）
+- 跳转后自动关闭视图并清空关键词
+- **Esc** 或右上角 × 关闭
+
+```lua
+-- 也可以用代码
+local results = Window:Search("fov")
+if results[1] then
+    Window:Reveal(results[1])
+end
+
+Window.SearchUI:Open()
+Window.SearchUI:Close()
+```
 
 ```lua
 -- 也可以用代码触发
@@ -161,6 +171,8 @@ Sec:Slider { Name = "aimbot.fov", Text = "FOV", Min = 0, Max = 360,
     Callback = function(v) end }
 ```
 越界值会被钳制到 `[Min, Max]`，并把值四舍五入到 `Rounding` 位。
+
+**左侧的数字可以直接点击输入精确值**（回车或点别处生效；输入非法内容会还原）。
 
 ### Dropdown
 

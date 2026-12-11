@@ -20,7 +20,8 @@ return function(card, config)
 	local rounding = tonumber(config.Rounding) or 0
 	local dragging = false
 
-	local label = Creator.New("TextLabel", {
+	-- 数值框：可以直接点进去输入精确值
+	local valueBox = Creator.New("TextBox", {
 		Name = "Value",
 		Text = tostring(minValue),
 		FontFace = Creator.Font(),
@@ -29,6 +30,7 @@ return function(card, config)
 		TextTransparency = Theme.TextMutedTransparency,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		BackgroundTransparency = 1,
+		ClearTextOnFocus = false,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.new(0, 0, 1, 0),
 		LayoutOrder = 1,
@@ -66,7 +68,7 @@ return function(card, config)
 	})
 	Creator.Corner(knob, Tokens.Radius)
 
-	local slider = { Type = "Slider", Value = minValue }
+	local slider = { Type = "Slider", Value = minValue, ValueBox = valueBox }
 
 	local function formatValue(number)
 		if rounding <= 0 then
@@ -74,6 +76,13 @@ return function(card, config)
 		end
 		local multiplier = 10 ^ rounding
 		return tostring(math.floor(number * multiplier + 0.5) / multiplier)
+	end
+
+	local function isFocused()
+		local ok, focused = pcall(function()
+			return valueBox:IsFocused()
+		end)
+		return ok and focused == true
 	end
 
 	local function render(value)
@@ -86,7 +95,11 @@ return function(card, config)
 
 		fill.Size = UDim2.fromScale(ratio, 1)
 		knob.Position = UDim2.fromScale(ratio, 0.5)
-		label.Text = formatValue(value)
+
+		-- 正在输入时不要覆盖用户打的字
+		if not isFocused() then
+			valueBox.Text = formatValue(value)
+		end
 	end
 
 	state:Define(key, {
@@ -150,6 +163,20 @@ return function(card, config)
 		end
 	end)
 
+	-- 点数值框 → 输入精确值（回车或失焦生效）
+	card.Registry:Connect(valueBox.FocusLost, function()
+		local typed = tonumber(valueBox.Text)
+		if typed then
+			state:Set(key, typed)
+		else
+			render(state:Get(key))
+		end
+	end)
+
+	function slider:GetValueBox()
+		return valueBox
+	end
+
 	function slider:SetValue(value)
 		state:Set(key, value, true)
 	end
@@ -174,8 +201,8 @@ return function(card, config)
 		rail.BackgroundColor3 = Theme.AccentDim
 		fill.BackgroundColor3 = Theme.Accent
 		knob.BackgroundColor3 = Theme.Accent
-		label.TextColor3 = Theme.TextMuted
-		label.TextTransparency = Theme.TextMutedTransparency
+		valueBox.TextColor3 = Theme.TextMuted
+		valueBox.TextTransparency = Theme.TextMutedTransparency
 		render(state:Get(key))
 	end))
 
