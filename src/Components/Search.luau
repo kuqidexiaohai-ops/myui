@@ -246,6 +246,11 @@ return function(window)
 
 	local function refresh()
 		results = window:Search(query)
+		if #results == 0 then
+			print(("[MyUI][search] %q → 0 条（索引 %d 项）"):format(query, #window._searchIndex))
+		else
+			print(("[MyUI][search] %q → %d 条"):format(query, #results))
+		end
 		if opened then
 			paint()
 			panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
@@ -304,9 +309,30 @@ return function(window)
 		if enterPressed then
 			if results[1] then
 				window:Reveal(results[1])
+			else
+				print("[MyUI][search] 没有可跳转的结果")
 			end
 			close()
 		end
+	end)
+
+	-- 部分执行器/输入法下 FocusLost 不触发，回车再兜一层
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
+			return
+		end
+		if UserInputService:GetFocusedTextBox() ~= box then
+			return
+		end
+		if not opened then
+			return
+		end
+		if results[1] then
+			window:Reveal(results[1])
+		else
+			print("[MyUI][search] 没有可跳转的结果")
+		end
+		close()
 	end)
 
 	window._reg:Connect(box.MouseEnter, function()

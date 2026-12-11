@@ -436,26 +436,44 @@ function Window:Reveal(entry)
 			return
 		end
 
+		print(("[MyUI][search] 跳转 → %s  (%s)"):format(tostring(entry.Text), tostring(entry.Path)))
+
 		local content = self.Content
-		if content.AbsoluteSize.Y > 0 then
+
+		-- 滚动：先滚一次，再等画布尺寸更新后校正一次（AutomaticCanvasSize 会晚一帧）
+		local function scrollTo()
+			if not frame.Parent or content.AbsoluteSize.Y <= 0 then
+				return
+			end
 			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
 			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
 		end
+		scrollTo()
+		if type(task) == "table" and type(task.delay) == "function" then
+			task.delay(0.1, scrollTo)
+		end
 
-		-- 高光：直接挂在目标控件上，随元素移动，不会被滚动区裁掉
+		-- 高光：描边 + 背景闪一下（只加描边太不明显）
 		local highlight = Creator.New("UIStroke", {
 			Name = "SearchHighlight",
 			Thickness = 2,
 			Color = Theme.Accent,
-			Transparency = 0.05,
+			Transparency = 0,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Parent = frame,
 		})
 
-		Motion.To(highlight, { Transparency = 1 }, 1)
+		if frame:IsA("GuiObject") then
+			frame.BackgroundTransparency = 0.55
+		end
+
+		Motion.To(highlight, { Transparency = 1 }, 0.9)
+		if frame:IsA("GuiObject") then
+			Motion.To(frame, { BackgroundTransparency = 1 }, 0.9)
+		end
 
 		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(1.1, function()
+			task.delay(1, function()
 				if highlight and highlight.Parent then
 					highlight:Destroy()
 				end

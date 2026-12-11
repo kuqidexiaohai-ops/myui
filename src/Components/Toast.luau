@@ -220,6 +220,21 @@ function Toast.Push(config)
 	if duration == nil then
 		duration = 4
 	end
+
+	-- 兜底：万一 AutomaticSize 再次算出异常高度（长文本/引擎差异），夹到 200px 并截断
+	schedule(0.15, function()
+		if not card or not card.Parent then
+			return
+		end
+		if card.AbsoluteSize.Y > 200 then
+			card.AutomaticSize = Enum.AutomaticSize.None
+			card.Size = UDim2.new(1, 0, 0, 200)
+			content.TextTruncate = Enum.TextTruncate.AtEnd
+			content.TextWrapped = true
+			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(card.AbsoluteSize.Y)))
+		end
+	end)
+
 	if duration and duration > 0 then
 		schedule(duration, close)
 	end

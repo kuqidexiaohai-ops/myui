@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.7.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 11:16 UTC
+    MyUI v0.7.2  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 11:25 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1064,6 +1064,11 @@ return function(window)
 
 	local function refresh()
 		results = window:Search(query)
+		if #results == 0 then
+			print(("[MyUI][search] %q → 0 条（索引 %d 项）"):format(query, #window._searchIndex))
+		else
+			print(("[MyUI][search] %q → %d 条"):format(query, #results))
+		end
 		if opened then
 			paint()
 			panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
@@ -1122,9 +1127,30 @@ return function(window)
 		if enterPressed then
 			if results[1] then
 				window:Reveal(results[1])
+			else
+				print("[MyUI][search] 没有可跳转的结果")
 			end
 			close()
 		end
+	end)
+
+	-- 部分执行器/输入法下 FocusLost 不触发，回车再兜一层
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
+			return
+		end
+		if UserInputService:GetFocusedTextBox() ~= box then
+			return
+		end
+		if not opened then
+			return
+		end
+		if results[1] then
+			window:Reveal(results[1])
+		else
+			print("[MyUI][search] 没有可跳转的结果")
+		end
+		close()
 	end)
 
 	window._reg:Connect(box.MouseEnter, function()
@@ -1705,6 +1731,21 @@ function Toast.Push(config)
 	if duration == nil then
 		duration = 4
 	end
+
+	-- 兜底：万一 AutomaticSize 再次算出异常高度（长文本/引擎差异），夹到 200px 并截断
+	schedule(0.15, function()
+		if not card or not card.Parent then
+			return
+		end
+		if card.AbsoluteSize.Y > 200 then
+			card.AutomaticSize = Enum.AutomaticSize.None
+			card.Size = UDim2.new(1, 0, 0, 200)
+			content.TextTruncate = Enum.TextTruncate.AtEnd
+			content.TextWrapped = true
+			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(card.AbsoluteSize.Y)))
+		end
+	end)
+
 	if duration and duration > 0 then
 		schedule(duration, close)
 	end
@@ -2338,26 +2379,44 @@ function Window:Reveal(entry)
 			return
 		end
 
+		print(("[MyUI][search] 跳转 → %s  (%s)"):format(tostring(entry.Text), tostring(entry.Path)))
+
 		local content = self.Content
-		if content.AbsoluteSize.Y > 0 then
+
+		-- 滚动：先滚一次，再等画布尺寸更新后校正一次（AutomaticCanvasSize 会晚一帧）
+		local function scrollTo()
+			if not frame.Parent or content.AbsoluteSize.Y <= 0 then
+				return
+			end
 			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
 			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
 		end
+		scrollTo()
+		if type(task) == "table" and type(task.delay) == "function" then
+			task.delay(0.1, scrollTo)
+		end
 
-		-- 高光：直接挂在目标控件上，随元素移动，不会被滚动区裁掉
+		-- 高光：描边 + 背景闪一下（只加描边太不明显）
 		local highlight = Creator.New("UIStroke", {
 			Name = "SearchHighlight",
 			Thickness = 2,
 			Color = Theme.Accent,
-			Transparency = 0.05,
+			Transparency = 0,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Parent = frame,
 		})
 
-		Motion.To(highlight, { Transparency = 1 }, 1)
+		if frame:IsA("GuiObject") then
+			frame.BackgroundTransparency = 0.55
+		end
+
+		Motion.To(highlight, { Transparency = 1 }, 0.9)
+		if frame:IsA("GuiObject") then
+			Motion.To(frame, { BackgroundTransparency = 1 }, 0.9)
+		end
 
 		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(1.1, function()
+			task.delay(1, function()
 				if highlight and highlight.Parent then
 					highlight:Destroy()
 				end
@@ -5315,7 +5374,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.7.1"
+return "0.7.2"
 end
 
 return __require(1)
