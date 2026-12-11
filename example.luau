@@ -143,7 +143,7 @@ end)
 local ThemeTab = Window:Tab { Name = "Theme" }
 
 ThemeTab:Paragraph {
-	Text = "拖动下面的色块会立刻改整个界面的颜色。满意后点「保存为自定义主题」。",
+	Text = "① 先选「编辑项目」 ② 用下面的调色框改颜色（界面实时变色） ③ 填个名字保存成主题。",
 }
 
 Library.ThemeEditor:Build(ThemeTab)

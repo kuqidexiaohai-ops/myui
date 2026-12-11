@@ -9,9 +9,11 @@
 
 ### 显示 / 隐藏整个界面
 
+屏幕**最左侧**有一个竖长的倒三角把手：`▼` 点一下收起、`▲` 点一下展开（经典悬浮标签样式）。
+
 ```lua
-Library:SetUIVisible(false)          -- 隐藏（屏幕右侧出现 44×44 的 "UI" 按钮）
-Library:SetUIVisible(true)           -- 显示
+Library:SetUIVisible(false)          -- 隐藏（把手变成 ▲）
+Library:SetUIVisible(true)           -- 显示（把手变成 ▼）
 Library:ToggleUI()                   -- 切换
 Library:SetToggleKey(Enum.KeyCode.RightControl)   -- 改快捷键（默认 RightControl）
 ```
@@ -241,22 +243,24 @@ Tab TabActive Separator Scrollbar`（完整清单见 `src/Themes/Dark.luau`）�
 
 > 新主题**必须提供与 Dark 相同的键**，否则切过去会有属性残留。
 
-### 主题编辑器（可视化改色）
+### 主题编辑器（一体化调色）
 
 ```lua
 local ThemeTab = Window:Tab { Name = "Theme" }
 Library.ThemeEditor:Build(ThemeTab)
 ```
 
-生成一整套色块：拖动即时改全界面颜色，另有三个按钮：
+不是一屏摆一堆色块，而是三步：
 
-| 按钮 | 作用 |
+| 步骤 | 控件 |
 |---|---|
-| 保存为自定义主题 | 把当前颜色存成 `Custom` 主题，之后可以用 `SetTheme("Custom")` |
-| 还原为当前预设 | 丢弃改动，回到当前预设（Dark / Light） |
-| 导出为 Lua 代码 | 控制台打印一段 `return { ... }`，可直接贴进 `src/Themes/` |
+| ① 选要改哪一项 | 「编辑项目」下拉（14 个色 token，可搜索） |
+| ② 改颜色 | 一个调色框（色块 → 饱和度/明度 + 色相条），拖动时全界面实时变色 |
+| ③ 保存 | 填「主题名称」→ 保存为自定义主题 |
 
-也可以代码调用：
+另外两个按钮：**还原为当前预设**、**导出为 Lua 代码**（控制台输出可直接贴进 `src/Themes/`）。
+
+代码调用：
 
 ```lua
 Library.ThemeEditor:SetToken("Accent", Color3.fromRGB(255, 120, 90))

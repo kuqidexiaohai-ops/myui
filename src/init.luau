@@ -125,12 +125,13 @@ Library.UIVisible = true
 Library.ToggleKey = Enum.KeyCode.RightControl
 
 local toggleGui
-local toggleButton
+local toggleHandle
 local toggleKeyConnection
 
-local function ensureToggleButton()
+-- 经典风格：屏幕最左侧一个竖长的倒三角把手，点一下收起、再点一下展开
+local function ensureToggleHandle()
 	if toggleGui and toggleGui.Parent then
-		return toggleButton
+		return toggleHandle
 	end
 
 	toggleGui = Creator.New("ScreenGui", {
@@ -142,29 +143,30 @@ local function ensureToggleButton()
 	})
 	toggleGui.Parent = Env.Container()
 
-	toggleButton = Creator.New("TextButton", {
-		Name = "Toggle",
-		Text = "UI",
+	toggleHandle = Creator.New("TextButton", {
+		Name = "Handle",
+		Text = "▼",
 		FontFace = Creator.Font(),
-		TextSize = 12,
-		TextColor3 = Theme.Text,
+		TextSize = 10,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = 0,
 		BackgroundColor3 = Theme.TitleBg,
 		BackgroundTransparency = Theme.TitleBgTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Size = UDim2.fromOffset(44, 44),
-		Position = UDim2.new(1, -60, 0.5, -22),
-		Visible = false,
+		Size = UDim2.fromOffset(20, 46),
+		Position = UDim2.new(0, 0, 0.5, -23),
 		Parent = toggleGui,
 	})
-	Creator.Corner(toggleButton, Tokens.Radius)
-	Creator.Stroke(toggleButton, Theme.Border, Theme.BorderTransparency)
+	Creator.Corner(toggleHandle, Tokens.Radius)
+	Creator.Stroke(toggleHandle, Theme.Border, Theme.BorderTransparency)
 
-	toggleButton.MouseButton1Click:Connect(function()
+	toggleHandle.MouseButton1Click:Connect(function()
 		Library:ToggleUI()
 	end)
 
-	return toggleButton
+	Library.ToggleHandle = toggleHandle
+	return toggleHandle
 end
 
 function Library:SetUIVisible(visible)
@@ -177,8 +179,10 @@ function Library:SetUIVisible(visible)
 		end
 	end
 
-	local button = ensureToggleButton()
-	button.Visible = not visible
+	local handle = ensureToggleHandle()
+	-- ▼ = 点击收起；▲ = 点击展开
+	handle.Text = visible and "▼" or "▲"
+	handle.TextColor3 = visible and Theme.TextMuted or Theme.Text
 	return visible
 end
 
@@ -261,7 +265,8 @@ function Library:Destroy()
 	if toggleGui then
 		toggleGui:Destroy()
 		toggleGui = nil
-		toggleButton = nil
+		toggleHandle = nil
+		Library.ToggleHandle = nil
 	end
 
 	Toast.Destroy()

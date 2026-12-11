@@ -225,7 +225,6 @@ return function(card, config)
 
 			local selectedNow = isSelected(item.value)
 			row.Bar.Visible = selectedNow
-			row.Dot.Visible = multi and selectedNow
 			row.Frame.BackgroundTransparency = selectedNow and Theme.RowSelectedTransparency or 1
 		end
 	end
@@ -419,20 +418,7 @@ return function(card, config)
 				Parent = rowFrame,
 			})
 
-			local dot = Creator.New("Frame", {
-				Name = "Dot",
-				Size = UDim2.fromOffset(6, 6),
-				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -8, 0.5, 0),
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = Theme.AccentTransparency,
-				BorderSizePixel = 0,
-				Visible = false,
-				ZIndex = 24,
-				Parent = rowFrame,
-			})
-
-			local row = { Frame = rowFrame, Bar = bar, Label = label, Dot = dot, Item = nil }
+			local row = { Frame = rowFrame, Bar = bar, Label = label, Item = nil }
 			rows[index] = row
 
 			registry:Connect(rowFrame.MouseEnter, function()
@@ -691,7 +677,6 @@ return function(card, config)
 				row.Frame.BackgroundColor3 = Theme.Accent
 				row.Label.TextColor3 = Theme.Text
 				row.Bar.BackgroundColor3 = Theme.Accent
-				row.Dot.BackgroundColor3 = Theme.Accent
 			end
 			paintRows()
 		end

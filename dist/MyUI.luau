@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.14.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 15:12 UTC
+    MyUI v0.15.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 16:27 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -151,12 +151,13 @@ Library.UIVisible = true
 Library.ToggleKey = Enum.KeyCode.RightControl
 
 local toggleGui
-local toggleButton
+local toggleHandle
 local toggleKeyConnection
 
-local function ensureToggleButton()
+-- 经典风格：屏幕最左侧一个竖长的倒三角把手，点一下收起、再点一下展开
+local function ensureToggleHandle()
 	if toggleGui and toggleGui.Parent then
-		return toggleButton
+		return toggleHandle
 	end
 
 	toggleGui = Creator.New("ScreenGui", {
@@ -168,29 +169,30 @@ local function ensureToggleButton()
 	})
 	toggleGui.Parent = Env.Container()
 
-	toggleButton = Creator.New("TextButton", {
-		Name = "Toggle",
-		Text = "UI",
+	toggleHandle = Creator.New("TextButton", {
+		Name = "Handle",
+		Text = "▼",
 		FontFace = Creator.Font(),
-		TextSize = 12,
-		TextColor3 = Theme.Text,
+		TextSize = 10,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = 0,
 		BackgroundColor3 = Theme.TitleBg,
 		BackgroundTransparency = Theme.TitleBgTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Size = UDim2.fromOffset(44, 44),
-		Position = UDim2.new(1, -60, 0.5, -22),
-		Visible = false,
+		Size = UDim2.fromOffset(20, 46),
+		Position = UDim2.new(0, 0, 0.5, -23),
 		Parent = toggleGui,
 	})
-	Creator.Corner(toggleButton, Tokens.Radius)
-	Creator.Stroke(toggleButton, Theme.Border, Theme.BorderTransparency)
+	Creator.Corner(toggleHandle, Tokens.Radius)
+	Creator.Stroke(toggleHandle, Theme.Border, Theme.BorderTransparency)
 
-	toggleButton.MouseButton1Click:Connect(function()
+	toggleHandle.MouseButton1Click:Connect(function()
 		Library:ToggleUI()
 	end)
 
-	return toggleButton
+	Library.ToggleHandle = toggleHandle
+	return toggleHandle
 end
 
 function Library:SetUIVisible(visible)
@@ -203,8 +205,10 @@ function Library:SetUIVisible(visible)
 		end
 	end
 
-	local button = ensureToggleButton()
-	button.Visible = not visible
+	local handle = ensureToggleHandle()
+	-- ▼ = 点击收起；▲ = 点击展开
+	handle.Text = visible and "▼" or "▲"
+	handle.TextColor3 = visible and Theme.TextMuted or Theme.Text
 	return visible
 end
 
@@ -287,7 +291,8 @@ function Library:Destroy()
 	if toggleGui then
 		toggleGui:Destroy()
 		toggleGui = nil
-		toggleButton = nil
+		toggleHandle = nil
+		Library.ToggleHandle = nil
 	end
 
 	Toast.Destroy()
@@ -619,9 +624,14 @@ end
 __M[3] = function() --[[ Addons/ThemeEditor ]]
 --!nocheck
 --[[
-    ThemeEditor · 可视化改色
-    把常用色 token 变成 Colorpicker，拖动即可实时看到整个界面变色；
-    可以保存成自定义主题，或导出成 Lua 代码贴到 Themes/ 里。
+    ThemeEditor · 一体化调色
+
+    设计思路：不再一屏摆 14 个色块，而是
+      ① 选「要改哪一项」  →  ② 用一个调色框改颜色  →  ③ 保存成主题
+    拖动调色框时整个界面实时变色（原地改 palette + 通知窗口重刷，不重建 UI）。
+
+    也可以纯代码用：
+      Library.ThemeEditor:SetToken("Accent", Color3.fromRGB(255, 120, 90))
 ]]
 
 local Theme = __require(30)
@@ -629,16 +639,16 @@ local Theme = __require(30)
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
 
--- 想加更多可编辑项，往这里加就行（键名必须和 Themes/Dark.luau 一致）
+-- 想加更多可编辑项，往这里加（Key 必须和 Themes/Dark.luau 一致）
 local TOKENS = {
+	{ Key = "Accent", Text = "强调色" },
 	{ Key = "Bg", Text = "窗口底色" },
+	{ Key = "Panel", Text = "浮层底色" },
 	{ Key = "Border", Text = "边框" },
 	{ Key = "TitleBg", Text = "标题栏" },
 	{ Key = "TitleBgActive", Text = "标题栏（聚焦）" },
-	{ Key = "Panel", Text = "浮层底色" },
 	{ Key = "Text", Text = "主文字" },
 	{ Key = "TextMuted", Text = "次要文字" },
-	{ Key = "Accent", Text = "强调色" },
 	{ Key = "AccentDim", Text = "强调色（暗）" },
 	{ Key = "Tab", Text = "Tab 底色" },
 	{ Key = "TabActive", Text = "Tab 选中" },
@@ -647,6 +657,13 @@ local TOKENS = {
 	{ Key = "Scrollbar", Text = "滚动条" },
 }
 
+local function isColor(value)
+	if typeof(value) == "Color3" then
+		return true
+	end
+	return type(value) == "table" and value.R ~= nil and value.G ~= nil and value.B ~= nil
+end
+
 local function toRGB(color)
 	return math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5)
 end
@@ -654,15 +671,8 @@ end
 function ThemeEditor.new(library)
 	return setmetatable({
 		Library = library,
-		Pickers = {},
+		Editing = TOKENS[1].Key,
 	}, ThemeEditor)
-end
-
-local function isColor(value)
-	if typeof(value) == "Color3" then
-		return true
-	end
-	return type(value) == "table" and value.R ~= nil and value.G ~= nil and value.B ~= nil
 end
 
 function ThemeEditor:SetToken(key, color)
@@ -688,30 +698,79 @@ function ThemeEditor:Reset()
 	return true
 end
 
-function ThemeEditor:Build(tab)
-	local section = tab:Section("主题颜色")
-
-	for _, token in ipairs(TOKENS) do
-		local picker = section:Colorpicker {
-			Text = token.Text,
-			Default = Theme[token.Key],
-			Callback = function(color)
-				self:SetToken(token.Key, color)
-			end,
-		}
-		self.Pickers[token.Key] = picker
+function ThemeEditor:Snapshot()
+	local copy = {}
+	for key, value in pairs(Theme) do
+		copy[key] = value
 	end
+	return copy
+end
+
+function ThemeEditor:Build(tab)
+	local section = tab:Section("主题设置")
+
+	-- 名称 → token 的映射
+	local names = {}
+	local byName = {}
+	for _, token in ipairs(TOKENS) do
+		names[#names + 1] = token.Text
+		byName[token.Text] = token
+	end
+
+	-- ① 选一项
+	local selector = section:Dropdown {
+		Text = "编辑项目",
+		Values = names,
+		Default = names[1],
+		Searchable = true,
+	}
+
+	-- ② 一个调色框改它
+	local picker = section:Colorpicker {
+		Text = "颜色",
+		Default = Theme[self.Editing],
+		Callback = function(color)
+			self:SetToken(self.Editing, color)
+		end,
+	}
+
+	selector:OnChanged(function(name)
+		local token = byName[name]
+		if not token then
+			return
+		end
+		self.Editing = token.Key
+		picker:SetValue(Theme[token.Key])
+	end)
+
+	self.Selector = selector
+	self.Picker = picker
+
+	-- ③ 存成主题
+	local nameInput = section:Input {
+		Text = "主题名称",
+		Default = "MyTheme",
+		MaxLength = 24,
+		Finished = true,
+	}
 
 	section:Button {
 		Text = "保存为自定义主题",
 		Callback = function()
-			local copy = {}
-			for key, value in pairs(Theme) do
-				copy[key] = value
+			local name = nameInput:GetValue()
+			if name == "" then
+				name = "MyTheme"
 			end
-			self.Library:RegisterTheme("Custom", copy)
-			self.Library:SetTheme("Custom")
-			print("[MyUI] 已保存为自定义主题 Custom")
+			self.Library:RegisterTheme(name, self:Snapshot())
+			self.Library:SetTheme(name)
+			if type(self.Library.Notify) == "function" then
+				self.Library:Notify {
+					Title = "主题已保存",
+					Content = name .. " · 可用 Library:SetTheme(\"" .. name .. "\") 切回",
+					Duration = 4,
+					Type = "success",
+				}
+			end
 		end,
 	}
 
@@ -719,12 +778,12 @@ function ThemeEditor:Build(tab)
 		Text = "还原为当前预设",
 		Callback = function()
 			self:Reset()
-			print("[MyUI] 已还原")
+			picker:SetValue(Theme[self.Editing])
 		end,
 	}
 
 	section:Button {
-		Text = "导出为 Lua 代码",
+		Text = "导出为 Lua 代码（看控制台）",
 		Callback = function()
 			local lines = { "return {" }
 			for _, token in ipairs(TOKENS) do
@@ -4455,7 +4514,6 @@ return function(card, config)
 
 			local selectedNow = isSelected(item.value)
 			row.Bar.Visible = selectedNow
-			row.Dot.Visible = multi and selectedNow
 			row.Frame.BackgroundTransparency = selectedNow and Theme.RowSelectedTransparency or 1
 		end
 	end
@@ -4649,20 +4707,7 @@ return function(card, config)
 				Parent = rowFrame,
 			})
 
-			local dot = Creator.New("Frame", {
-				Name = "Dot",
-				Size = UDim2.fromOffset(6, 6),
-				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -8, 0.5, 0),
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = Theme.AccentTransparency,
-				BorderSizePixel = 0,
-				Visible = false,
-				ZIndex = 24,
-				Parent = rowFrame,
-			})
-
-			local row = { Frame = rowFrame, Bar = bar, Label = label, Dot = dot, Item = nil }
+			local row = { Frame = rowFrame, Bar = bar, Label = label, Item = nil }
 			rows[index] = row
 
 			registry:Connect(rowFrame.MouseEnter, function()
@@ -4921,7 +4966,6 @@ return function(card, config)
 				row.Frame.BackgroundColor3 = Theme.Accent
 				row.Label.TextColor3 = Theme.Text
 				row.Bar.BackgroundColor3 = Theme.Accent
-				row.Dot.BackgroundColor3 = Theme.Accent
 			end
 			paintRows()
 		end
@@ -5803,7 +5847,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.14.0"
+return "0.15.0"
 end
 
 return __require(1)

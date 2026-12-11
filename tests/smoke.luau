@@ -570,6 +570,32 @@ check("搜索：回车不再跳转（防误触）", function()
 	window:Destroy()
 end)
 
+check("多选下拉不再有方块标记", function()
+	local window = Library:Window { Title = "NoDot", Size = UDim2.fromOffset(500, 400) }
+	local tab = window:Tab { Name = "A" }
+	local dropdown = tab:Dropdown { Text = "D", Values = { "x", "y" }, Multi = true }
+	dropdown:Open()
+	assert(dropdown.Rows[1] ~= nil, "没创建行")
+	assert(dropdown.Rows[1].Dot == nil, "方块标记应该已经删掉")
+	dropdown:Close()
+	window:Destroy()
+end)
+
+check("隐藏界面的左侧三角把手", function()
+	local window = Library:Window { Title = "Handle", Size = UDim2.fromOffset(500, 400) }
+
+	assert(Library:SetUIVisible(true) == true)
+	assert(Library.ToggleHandle ~= nil, "把手没创建")
+	assert(Library.ToggleHandle.Text == "▼", "显示时应该是倒三角")
+
+	assert(Library:SetUIVisible(false) == false)
+	assert(window.Root.Visible == false, "窗口没隐藏")
+	assert(Library.ToggleHandle.Text == "▲", "隐藏时应该朝上")
+
+	assert(Library:SetUIVisible(true) == true)
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
