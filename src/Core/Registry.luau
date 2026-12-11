@@ -34,6 +34,9 @@ function Registry:Destroy()
 			if item.Connected then
 				item:Disconnect()
 			end
+		elseif type(item) == "table" and type(item.Disconnect) == "function" then
+			-- 兼容测试环境里的假连接（typeof 不返回 RBXScriptConnection）
+			pcall(item.Disconnect, item)
 		elseif typeof(item) == "Instance" then
 			item:Destroy()
 		elseif type(item) == "function" then

@@ -431,6 +431,75 @@ check("搜索面板高度受行数上限约束", function()
 	window:Destroy()
 end)
 
+check("窗口几何：设置 / 读取", function()
+	local window = Library:Window { Title = "Geo", Size = UDim2.fromOffset(600, 400) }
+	assert(window:SetGeometry { X = 120, Y = 80, Width = 700, Height = 520 }, "设置失败")
+	assert(window.Root.Size.X.Offset == 700, "宽度没生效")
+	assert(window.Root.Position.Y.Offset == 80, "位置没生效")
+
+	local geometry = window:GetGeometry()
+	assert(geometry.Width == 700 and geometry.X == 120, "读取不一致")
+	window:Destroy()
+end)
+
+check("存档带上窗口位置/尺寸", function()
+	local window = Library:Window { Title = "GeoSave", Size = UDim2.fromOffset(600, 400) }
+	window:SetGeometry { X = 50, Y = 60, Width = 650, Height = 480 }
+
+	local save = Library.SaveManager
+	save:SetFolder("MyUI/geo-test")
+	assert(save:Save("geo"), "保存失败")
+
+	local content = readfile("MyUI/geo-test/geo.luau")
+	assert(string.find(content, "Width", 1, true) ~= nil, "存档里没有尺寸")
+
+	window:SetGeometry { X = 0, Y = 0, Width = 500, Height = 350 }
+	assert(save:Load("geo"), "读取失败")
+	assert(window.Root.Size.X.Offset == 650, "尺寸没恢复: " .. tostring(window.Root.Size.X.Offset))
+
+	window:Destroy()
+	save:Delete("geo")
+end)
+
+check("Tab 懒加载", function()
+	local window = Library:Window { Title = "Lazy", Size = UDim2.fromOffset(500, 400) }
+	local tabA = window:Tab { Name = "A" }
+	local tabB = window:Tab { Name = "B" }
+
+	local built = false
+	tabB:LazySection("Lazy Group", function(section)
+		built = true
+		section:Toggle { Text = "Lazy Toggle" }
+	end)
+
+	assert(tabA ~= nil)
+	assert(built == false, "还没切过去就构建了")
+
+	window:SelectTab(tabB)
+	assert(built == true, "切过去之后没有构建")
+
+	window:Destroy()
+end)
+
+check("搜索：回车（UIS 通道）能跳转", function()
+	local window = Library:Window { Title = "Enter", Size = UDim2.fromOffset(500, 400) }
+	local tabA = window:Tab { Name = "AlphaTab" }
+	tabA:Toggle { Text = "Unique Alpha" }
+	local tabB = window:Tab { Name = "BetaTab" }
+	tabB:Toggle { Text = "Beta Only" }
+	window:SelectTab(tabB)
+
+	window.SearchUI:SetQuery("unique")
+	UserInputService.InputBegan:Fire {
+		UserInputType = Enum.UserInputType.Keyboard,
+		KeyCode = Enum.KeyCode.Return,
+		Position = Vector2.new(0, 0),
+	}
+
+	assert(window.CurrentTab == tabA, "回车没有跳到目标 Tab")
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

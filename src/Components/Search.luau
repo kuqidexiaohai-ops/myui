@@ -1,10 +1,15 @@
 --!nocheck
 --[[
     Search · 设置搜索（标题栏搜索框 + 结果面板）
-    - Ctrl+F 聚焦搜索框
-    - 输入即筛选：匹配「控件文字 / 分组名 / Tab 名」
-    - 点击结果或按回车 → 切 Tab、滚到该控件、闪一下高亮
-    - Esc 关闭
+
+    三条互相独立的触发通道，任何一条能用就够：
+      1. 结果行 InputBegan（按下即触发）
+      2. 结果行 MouseButton1Click（兜底）
+      3. 全局坐标命中（UIS.InputBegan，最后保障）
+    回车同样两条：TextBox.FocusLost 和 UIS.Return（不依赖 GetFocusedTextBox，
+    因为部分执行器这个 API 返回 nil，会导致回车完全失效）。
+
+    每次触发都会打印使用的通道，方便排查。
 ]]
 
 local UserInputService = game:GetService("UserInputService")
@@ -27,31 +32,18 @@ local function schedule(seconds, callback)
 	end
 end
 
--- 等一帧：切 Tab 后布局要到下一帧才更新，不然量到的坐标全是 0
-local function nextFrame(callback)
-	if type(task) == "table" and type(task.wait) == "function" then
-		task.spawn(function()
-			task.wait()
-			callback()
-		end)
-	else
-		callback()
-	end
-end
-
--- 面板高度只能按"实际渲染的行数"算，否则会撑出一大块空白
 local function panelHeight(resultCount)
 	local visibleRows = math.max(math.min(resultCount, MAX_RESULTS), 1)
 	return visibleRows * ROW_HEIGHT + 8
 end
 
 return function(window)
-	-- 手机上没有键盘，不做搜索 UI
 	if Device.IsMobile() then
 		return nil
 	end
 
 	local panel
+	local buildPanel
 	local rows = {}
 	local results = {}
 	local query = ""
@@ -85,6 +77,18 @@ return function(window)
 
 	local search = {}
 
+	local function inside(object, position)
+		if not object or not object.Visible then
+			return false
+		end
+		local absolute = object.AbsolutePosition
+		local size = object.AbsoluteSize
+		return position.X >= absolute.X
+			and position.X <= absolute.X + size.X
+			and position.Y >= absolute.Y
+			and position.Y <= absolute.Y + size.Y
+	end
+
 	local function updateGeometry()
 		if not panel then
 			return
@@ -94,7 +98,6 @@ return function(window)
 		local boxPosition = box.AbsolutePosition
 
 		local height = panelHeight(#results)
-		-- 不允许超出窗口（避免盖住整个屏幕）
 		local maxHeight = math.max(rootSize.Y - Tokens.TitleHeight - 8, ROW_HEIGHT)
 		height = math.min(height, maxHeight)
 
@@ -106,7 +109,6 @@ return function(window)
 	end
 
 	local function paint()
-		-- 没有结果时给一行提示，避免出现一块空白面板
 		if #results == 0 then
 			for index = 1, MAX_RESULTS do
 				local row = rows[index]
@@ -142,7 +144,32 @@ return function(window)
 		end
 	end
 
-	local function buildPanel()
+	local function close()
+		opened = false
+		if panel then
+			panel.Visible = false
+		end
+	end
+
+	local function open()
+		buildPanel()
+		opened = true
+		panel.Visible = true
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
+		updateGeometry()
+	end
+
+	local function refresh()
+		results = window:Search(query)
+		print(("[MyUI][search] %q → %d 条"):format(query, #results))
+		if opened then
+			paint()
+			updateGeometry()
+		end
+		return results
+	end
+
+	function buildPanel()
 		if panel then
 			return
 		end
@@ -162,12 +189,11 @@ return function(window)
 		Creator.Corner(panel, Tokens.Radius)
 		search._stroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
-		local layout = Creator.New("UIListLayout", {
+		Creator.New("UIListLayout", {
 			Padding = UDim.new(0, 0),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Parent = panel,
 		})
-		search._layout = layout
 
 		for index = 1, MAX_RESULTS do
 			local frame = Creator.New("TextButton", {
@@ -213,7 +239,7 @@ return function(window)
 				Parent = frame,
 			})
 
-			local row = { Frame = frame, Label = label, Path = path }
+			local row = { Frame = frame, Label = label, Path = path, Entry = nil }
 			rows[index] = row
 
 			window._reg:Connect(frame.MouseEnter, function()
@@ -222,55 +248,32 @@ return function(window)
 			window._reg:Connect(frame.MouseLeave, function()
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 			end)
-			-- 用 InputBegan（按下即触发）而不是 MouseButton1Click：
-			-- 输入框聚焦时，第一次点击会被"取消聚焦"吃掉，按钮收不到 Click
-			window._reg:Connect(frame.InputBegan, function(input)
-				if input.UserInputType ~= Enum.UserInputType.MouseButton1
-					and input.UserInputType ~= Enum.UserInputType.Touch
-				then
-					return
-				end
+
+			local function trigger(source)
 				if not opened or not row.Entry then
 					return
 				end
-				print(("[MyUI][search] 点击 → %s"):format(tostring(row.Entry.Text)))
+				print(("[MyUI][search] 点击(%s) → %s"):format(source, tostring(row.Entry.Text)))
 				search.Reveal(row.Entry)
+			end
+
+			-- 主通道：按下即触发
+			window._reg:Connect(frame.InputBegan, function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.UserInputType == Enum.UserInputType.Touch
+				then
+					trigger("按下")
+				end
+			end)
+
+			-- 兜底通道
+			window._reg:Connect(frame.MouseButton1Click, function()
+				trigger("点击")
 			end)
 		end
 	end
 
-	local function close()
-		opened = false
-		if panel then
-			panel.Visible = false
-		end
-	end
-
-	local function open()
-		buildPanel()
-		opened = true
-		panel.Visible = true
-		panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
-		updateGeometry()
-	end
-
-	local function refresh()
-		results = window:Search(query)
-		if #results == 0 then
-			print(("[MyUI][search] %q → 0 条（索引 %d 项）"):format(query, #window._searchIndex))
-		else
-			print(("[MyUI][search] %q → %d 条"):format(query, #results))
-		end
-		if opened then
-			paint()
-			panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
-			updateGeometry()
-		end
-		return results
-	end
-
 	search.Box = box
-	search.Panel = panel
 
 	function search:SetQuery(text)
 		text = tostring(text or "")
@@ -291,9 +294,6 @@ return function(window)
 		pcall(function()
 			box:CaptureFocus()
 		end)
-		if box.Text ~= "" then
-			self:SetQuery(box.Text)
-		end
 	end
 
 	function search:Close()
@@ -308,7 +308,7 @@ return function(window)
 		close()
 	end
 
-	-- ===== 事件 =====
+	-- ===== 输入 =====
 	window._reg:Connect(box:GetPropertyChangedSignal("Text"), function()
 		query = box.Text or ""
 		if query == "" then
@@ -318,19 +318,7 @@ return function(window)
 		search:SetQuery(query)
 	end)
 
-	-- ===== 点击：点面板/输入框以外就关 =====
-	local function inside(object, position)
-		if not object or not object.Visible then
-			return false
-		end
-		local absolute = object.AbsolutePosition
-		local size = object.AbsoluteSize
-		return position.X >= absolute.X
-			and position.X <= absolute.X + size.X
-			and position.Y >= absolute.Y
-			and position.Y <= absolute.Y + size.Y
-	end
-
+	-- ===== 点击外部关闭 =====
 	window._reg:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
 			return
@@ -346,37 +334,56 @@ return function(window)
 		close()
 	end)
 
-	-- ===== 回车：跳到第一条 =====
+	-- ===== 坐标命中（第三重保障）=====
 	window._reg:Connect(UserInputService.InputBegan, function(input)
-		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
+		if not opened then
 			return
 		end
-		if UserInputService:GetFocusedTextBox() ~= box then
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
 			return
 		end
+		for _, row in ipairs(rows) do
+			if row.Entry and row.Frame.Visible and inside(row.Frame, input.Position) then
+				print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
+				search.Reveal(row.Entry)
+				return
+			end
+		end
+	end)
+
+	-- ===== 回车（两条通道）=====
+	local function submit(source)
 		if not opened then
 			return
 		end
 		local first = results[1]
 		if first then
-			print(("[MyUI][search] 回车 → %s"):format(tostring(first.Text)))
+			print(("[MyUI][search] 回车(%s) → %s"):format(source, tostring(first.Text)))
 			window:Reveal(first)
 		else
-			print("[MyUI][search] 没有可跳转的结果")
+			print(("[MyUI][search] 回车(%s)：没有结果"):format(source))
 		end
 		close()
-	end)
+	end
 
-	window._reg:Connect(box.MouseEnter, function()
-		Motion.To(box, { BackgroundTransparency = 0.2 }, Tokens.AnimFast)
-	end)
-	window._reg:Connect(box.MouseLeave, function()
-		Motion.To(box, { BackgroundTransparency = 0.5 }, Tokens.AnimFast)
+	window._reg:Connect(box.FocusLost, function(enterPressed)
+		if enterPressed then
+			submit("FocusLost")
+		end
 	end)
 
 	window._reg:Connect(UserInputService.InputBegan, function(input)
-		-- Esc 关闭
-		if opened and input.KeyCode == Enum.KeyCode.Escape then
+		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
+			return
+		end
+		submit("UIS")
+	end)
+
+	-- ===== 快捷键 =====
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.KeyCode == Enum.KeyCode.Escape and opened then
 			close()
 			pcall(function()
 				box:ReleaseFocus()
@@ -384,12 +391,12 @@ return function(window)
 			return
 		end
 
-		-- Ctrl+F 聚焦
 		if input.KeyCode == Enum.KeyCode.F and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 			search:Focus()
 		end
 	end)
 
+	-- ===== 主题 =====
 	window._reg:Add(window:OnTheme(function()
 		box.BackgroundColor3 = Theme.AccentDim
 		box.TextColor3 = Theme.Text

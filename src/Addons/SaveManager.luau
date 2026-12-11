@@ -92,6 +92,25 @@ function SaveManager:EnsureFolder()
 	end
 end
 
+function SaveManager:_captureUI()
+	local window = self.Library.Windows and self.Library.Windows[1]
+	if not window or type(window.GetGeometry) ~= "function" then
+		return nil
+	end
+	return { window = window:GetGeometry() }
+end
+
+function SaveManager:_applyUI(data)
+	if type(data) ~= "table" or type(data.window) ~= "table" then
+		return false
+	end
+	local window = self.Library.Windows and self.Library.Windows[1]
+	if not window or type(window.SetGeometry) ~= "function" then
+		return false
+	end
+	return window:SetGeometry(data.window)
+end
+
 function SaveManager:Save(name)
 	if not self.HasFilesystem then
 		return false, "执行器没有 writefile，无法保存"
@@ -111,6 +130,7 @@ function SaveManager:Save(name)
 		version = self.Library.Version,
 		saved = os.time(),
 		values = values,
+		ui = self:_captureUI(),
 	}
 
 	local encoded, encodeError = Serializer.Encode(payload)
@@ -153,6 +173,10 @@ function SaveManager:Load(name)
 	end
 
 	self.Library.State:Restore(data.values)
+
+	-- 窗口位置/尺寸（旧存档没有这个字段就跳过）
+	self:_applyUI(data.ui)
+
 	return true
 end
 

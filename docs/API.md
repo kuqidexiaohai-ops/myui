@@ -52,9 +52,14 @@ local Window = Library:Window {
 | `Window:Minimize()` | 隐藏/恢复窗口，返回当前是否隐藏 |
 | `Window:SetFocused(bool)` | 手动改聚焦态（标题栏变蓝） |
 | `Window:Destroy()` | 销毁窗口与所有连接 |
+| `Window:GetGeometry()` | 读窗口位置/尺寸 `{ X, Y, Width, Height }` |
+| `Window:SetGeometry(geo)` | 设置窗口位置/尺寸（会按屏幕钳制） |
 | `Window:Search(query)` | 搜索匹配的控件，返回结果数组（含 `Text` / `Path` / `Frame`） |
 | `Window:Reveal(entry)` | 跳到某个搜索结果：切 Tab + 滚动 + 高亮 |
 | `Window:RegisterSearchable(entry)` | 手动登记可搜索控件（自定义控件时用） |
+
+窗口右下角有一个小把手，**拖动即可缩放**（最小 480×320，自动限制在屏幕内）。
+缩放后的位置和尺寸会随配置一起存档（见 SaveManager）。
 
 ### 搜索
 
@@ -87,6 +92,20 @@ local Sec = Tab:Section("Aimbot")   -- 传 nil 或 "" 就没有分组标题
 ```
 
 Tab 也可以直接建控件（内部自动用一个无标题分组）：`Tab:Toggle{...}` / `Tab:Slider{...}` / `Tab:Dropdown{...}` / `Tab:Input{...}` / `Tab:Keybind{...}` / `Tab:Colorpicker{...}`。
+
+### 懒加载分组
+
+控件多的时候，可以让某个分组**第一次切到这个 Tab 时才创建**：
+
+```lua
+tab:LazySection("Aimbot", function(section)
+    for i = 1, 50 do
+        section:Toggle { Name = "aim." .. i, Text = "Option " .. i }
+    end
+end)
+```
+
+> 懒加载的控件在构建之前**不会出现在搜索结果里**（因为还不存在）。
 
 ---
 
@@ -222,6 +241,8 @@ save:BuildSection(tab)  -- 生成整套配置 UI（名字输入 + 保存/读取/
 ```
 
 文件位置：执行器的 workspace 目录下的 `MyUI/configs/<名字>.luau`，格式是 Lua 字面量。
+
+存档里除了控件值，还有一段 `ui`，记录**窗口位置和尺寸**（读档时自动恢复）。
 
 ---
 

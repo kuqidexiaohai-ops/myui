@@ -54,6 +54,9 @@ function Tab.new(window, config)
 	})
 	Creator.List(self.Container, Tokens.Gap)
 
+	self._lazy = {}
+	self._lazyBuilt = false
+
 	window._reg:Connect(self.TabButton.MouseButton1Click, function()
 		window:SelectTab(self)
 	end)
@@ -85,6 +88,7 @@ function Tab:SetSelected(selected, force)
 	self.Selected = selected
 
 	if selected then
+		self:_buildLazy()
 		self.TabButton.TextColor3 = Theme.Text
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
@@ -99,6 +103,35 @@ end
 
 function Tab:Section(title)
 	return Section.new(self, title)
+end
+
+-- 懒加载分组：第一次切到这个 Tab 时才创建里面的控件
+-- 用法：tab:LazySection("Aimbot", function(sec) sec:Toggle{...} end)
+function Tab:LazySection(title, builder)
+	local record = {
+		Title = title,
+		Builder = builder,
+		Built = false,
+	}
+	table.insert(self._lazy, record)
+	return record
+end
+
+function Tab:_buildLazy()
+	if self._lazyBuilt then
+		return
+	end
+	self._lazyBuilt = true
+
+	for _, record in ipairs(self._lazy) do
+		if not record.Built then
+			record.Built = true
+			local section = Section.new(self, record.Title)
+			if type(record.Builder) == "function" then
+				require("../Core/Safe").Call(record.Builder, section)
+			end
+		end
+	end
 end
 
 function Tab:_flat()

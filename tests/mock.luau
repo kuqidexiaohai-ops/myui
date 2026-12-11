@@ -111,14 +111,29 @@ Color3 = {
 	fromHSV = fromHSV,
 }
 
--- ===== Enum（任意字段都返回一个 item 表）=====
+-- ===== Enum（同样的名字返回同一个对象，保证 == 比较有效）=====
+local enumBuckets = {}
+
 Enum = setmetatable({}, {
-	__index = function(_, _)
-		return setmetatable({}, {
+	__index = function(_, enumName)
+		local bucket = enumBuckets[enumName]
+		if bucket then
+			return bucket
+		end
+
+		local items = {}
+		bucket = setmetatable({}, {
 			__index = function(_, itemName)
-				return { Name = itemName }
+				local item = items[itemName]
+				if not item then
+					item = { Name = itemName, EnumType = enumName }
+					items[itemName] = item
+				end
+				return item
 			end,
 		})
+		enumBuckets[enumName] = bucket
+		return bucket
 	end,
 })
 
@@ -126,8 +141,13 @@ Enum = setmetatable({}, {
 local function newSignal()
 	local signal = { _handlers = {} }
 	function signal:Connect(fn)
-		table.insert(self._handlers, fn)
 		local connection = { Connected = true }
+		-- 包装一层：断开的连接不再触发（否则销毁后的旧 UI 还会响应事件）
+		table.insert(self._handlers, function(...)
+			if connection.Connected then
+				fn(...)
+			end
+		end)
 		function connection:Disconnect()
 			self.Connected = false
 		end
@@ -329,7 +349,7 @@ local TweenService = {
 	end,
 }
 
-local UserInputService = {
+UserInputService = {
 	InputBegan = newSignal(),
 	InputChanged = newSignal(),
 	InputEnded = newSignal(),

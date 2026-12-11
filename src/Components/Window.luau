@@ -204,6 +204,32 @@ function Window.new(config)
 	self._activeDropdown = nil
 	self._activeColorpicker = nil
 
+	-- ===== 右下角缩放 =====
+	self.MinSize = Vector2.new(480, 320)
+
+	self.ResizeHandle = Creator.New("TextButton", {
+		Name = "ResizeHandle",
+		Size = UDim2.fromOffset(16, 16),
+		Position = UDim2.new(1, -16, 1, -16),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Text = "",
+		ZIndex = 5,
+		Parent = self.Root,
+	})
+	for index = 1, 3 do
+		Creator.New("Frame", {
+			Size = UDim2.fromOffset(2, 2),
+			Position = UDim2.new(1, -4 - index * 4, 1, -4 - index * 4),
+			BackgroundColor3 = Theme.TextMuted,
+			BackgroundTransparency = 0.4,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+			Parent = self.Root,
+		})
+	end
+
 	-- ===== 搜索（标题栏输入框 + 结果面板）=====
 	self.SearchUI = require("./Search")(self)
 
@@ -249,6 +275,7 @@ function Window.new(config)
 	end)
 
 	self:_enableDrag()
+	self:_enableResize()
 	self:_enableMinimizeKey(config.MinimizeKey or Enum.KeyCode.RightControl)
 
 	-- ===== 主题重新应用 =====
@@ -349,6 +376,83 @@ function Window:_enableDrag()
 
 		self.Root.Position = UDim2.fromOffset(x, y)
 	end)
+end
+
+function Window:_enableResize()
+	local resizing = false
+	local startSize = nil
+	local startPosition = nil
+
+	self._reg:Connect(self.ResizeHandle.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			resizing = true
+			startSize = self.Root.Size
+			startPosition = input.Position
+		end
+	end)
+
+	self._reg:Connect(UserInputService.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			resizing = false
+		end
+	end)
+
+	self._reg:Connect(UserInputService.InputChanged, function(input)
+		if not resizing or not startSize or not startPosition then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+
+		local delta = input.Position - startPosition
+		local viewport = Device.Viewport()
+
+		local width = math.clamp(
+			startSize.X.Offset + delta.X,
+			self.MinSize.X,
+			math.max(viewport.X - 20, self.MinSize.X)
+		)
+		local height = math.clamp(
+			startSize.Y.Offset + delta.Y,
+			self.MinSize.Y,
+			math.max(viewport.Y - 20, self.MinSize.Y)
+		)
+
+		self.Root.Size = UDim2.fromOffset(math.floor(width), math.floor(height))
+	end)
+end
+
+-- 位置/尺寸（存档用）
+function Window:GetGeometry()
+	return {
+		X = math.floor(self.Root.Position.X.Offset),
+		Y = math.floor(self.Root.Position.Y.Offset),
+		Width = math.floor(self.Root.Size.X.Offset),
+		Height = math.floor(self.Root.Size.Y.Offset),
+	}
+end
+
+function Window:SetGeometry(geometry)
+	if type(geometry) ~= "table" then
+		return false
+	end
+	local viewport = Device.Viewport()
+
+	local width = math.clamp(tonumber(geometry.Width) or 640, self.MinSize.X, math.max(viewport.X - 20, self.MinSize.X))
+	local height = math.clamp(tonumber(geometry.Height) or 460, self.MinSize.Y, math.max(viewport.Y - 20, self.MinSize.Y))
+	local x = tonumber(geometry.X) or 0
+	local y = tonumber(geometry.Y) or 0
+
+	self.Root.Size = UDim2.fromOffset(math.floor(width), math.floor(height))
+	self.Root.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+	return true
 end
 
 function Window:_enableMinimizeKey(key)

@@ -126,7 +126,24 @@ Esp:Button {
 	end,
 }
 
--- ===== Tab 3：Settings（主题 + 存档）=====
+-- ===== Tab 3：Heavy（懒加载演示：第一次切过去才创建 50 个开关）=====
+local Heavy = Window:Tab { Name = "Heavy" }
+
+Heavy:Paragraph {
+	Text = "这个页面用 LazySection 懒加载：切过来之前一个控件都不会创建。",
+}
+
+Heavy:LazySection("50 个开关", function(section)
+	for index = 1, 50 do
+		section:Toggle {
+			Name = "heavy.option." .. index,
+			Text = "Option " .. index,
+			Default = false,
+		}
+	end
+end)
+
+-- ===== Tab 4：Settings（主题 + 存档）=====
 local Settings = Window:Tab { Name = "Settings" }
 
 local Appearance = Settings:Section("Appearance")
