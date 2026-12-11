@@ -67,7 +67,7 @@ local Window = Library:Window {
 
 - **Ctrl+F** 聚焦搜索框
 - 输入即筛选，匹配「控件文字 / 分组名 / Tab 名」，前缀匹配优先
-- **回车** 跳到第一条，**点击** 跳到对应条目
+- **点击结果直接跳转**（不需要回车）；**回车** 跳到第一条
 - **Esc** 关闭
 
 ```lua
@@ -92,6 +92,9 @@ local Sec = Tab:Section("Aimbot")   -- 传 nil 或 "" 就没有分组标题
 ```
 
 Tab 也可以直接建控件（内部自动用一个无标题分组）：`Tab:Toggle{...}` / `Tab:Slider{...}` / `Tab:Dropdown{...}` / `Tab:Input{...}` / `Tab:Keybind{...}` / `Tab:Colorpicker{...}`。
+
+> Tab 显示在**窗口左侧的竖排侧栏**里，选中时左侧有一根强调色竖条。
+> 侧栏宽度由 `Window { TabWidth = 150 }` 控制，默认 150。
 
 ### 懒加载分组
 

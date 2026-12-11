@@ -1,11 +1,11 @@
 --!nocheck
 --[[
-    Tab · 一个标签页
-    由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
+    Tab · 侧边栏标签页（竖排）
+    按钮：占满侧栏宽度、左对齐、选中时左侧有一根强调色竖条
+    容器：右侧内容区里的一个 Frame，只在选中时可见
 ]]
 
 local Creator = require("../Core/Creator")
-local Device = require("../Core/Device")
 local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
@@ -27,21 +27,33 @@ function Tab.new(window, config)
 		TextSize = Tokens.FontSize,
 		TextColor3 = Theme.TextMuted,
 		TextTransparency = Theme.TextMutedTransparency,
-		BackgroundColor3 = Theme.Tab,
-		BackgroundTransparency = Theme.TabTransparency,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		BackgroundColor3 = Theme.TabActive,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Size = UDim2.new(0, 0, 1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(1, 0, 0, 30),
 		Parent = window.TabBar,
 	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
 		Creator.New("UIPadding", {
-			PaddingLeft = UDim.new(0, 12),
-			PaddingRight = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 14),
+			PaddingRight = UDim.new(0, 6),
 		}),
-		Creator.New("UISizeConstraint", {
-			MinSize = Vector2.new(64, 0),
-		}),
+	})
+
+	-- 选中时左侧的强调条
+	self.Indicator = Creator.New("Frame", {
+		Name = "Indicator",
+		Size = UDim2.new(0, 2, 0, 16),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = Theme.AccentTransparency,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = self.TabButton,
 	})
 
 	self.Container = Creator.New("Frame", {
@@ -63,18 +75,19 @@ function Tab.new(window, config)
 
 	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = 0.92 }, Tokens.AnimFast)
 		end
 	end)
 
 	window._reg:Connect(self.TabButton.MouseLeave, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 		end
 	end)
 
 	window._reg:Add(window:OnTheme(function()
 		self:SetSelected(self.Selected, true)
+		self.Indicator.BackgroundColor3 = Theme.Accent
 	end))
 
 	self:SetSelected(false)
@@ -92,11 +105,13 @@ function Tab:SetSelected(selected, force)
 		self.TabButton.TextColor3 = Theme.Text
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
+		self.Indicator.Visible = true
 		self.Container.Visible = true
 	else
 		self.TabButton.TextColor3 = Theme.TextMuted
-		self.TabButton.BackgroundColor3 = Theme.Tab
-		self.TabButton.BackgroundTransparency = Theme.TabTransparency
+		self.TabButton.BackgroundColor3 = Theme.TabActive
+		self.TabButton.BackgroundTransparency = 1
+		self.Indicator.Visible = false
 		self.Container.Visible = false
 	end
 end

@@ -11,11 +11,6 @@
 local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/kuqidexiaohai-ops/myui/main/loader.luau"))()
 print("[MyUI] 库已加载 v" .. Library.Version)
 
--- 水印（左上角，可拖动）
-local watermark = Library:Watermark {
-	Position = UDim2.fromOffset(16, 16),
-}
-
 -- ===== 窗口 =====
 local Window = Library:Window {
 	Title = "MyUI  v" .. Library.Version,
@@ -171,7 +166,6 @@ Appearance:Input {
 	Finished = true,
 	Callback = function(value)
 		Window.Title.Text = value
-		watermark:SetText("MyUI v" .. Library.Version .. "  |  " .. value)
 	end,
 }
 

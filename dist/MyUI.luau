@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.10.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 14:19 UTC
+    MyUI v0.11.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 14:47 UTC
     模块数量: 33
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -854,6 +854,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Creator = __require(11)
 local Device = __require(12)
+local Env = __require(13)
 local Motion = __require(14)
 local Theme = __require(29)
 local Tokens = __require(32)
@@ -886,6 +887,18 @@ return function(window)
 	local results = {}
 	local query = ""
 	local opened = false
+
+	-- 独立 ScreenGui：面板放在屏幕空间，不受窗口层级/裁剪影响，点击更容易命中
+	local gui = Creator.New("ScreenGui", {
+		Name = "MyUI_Search",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1001,
+		Enabled = true,
+	})
+	gui.Parent = Env.Container()
+	window._reg:Add(gui)
 
 	local box = Creator.New("TextBox", {
 		Name = "SearchBox",
@@ -931,19 +944,27 @@ return function(window)
 		if not panel then
 			return
 		end
-		local rootPosition = window.Root.AbsolutePosition
-		local rootSize = window.Root.AbsoluteSize
+
+		local viewport = Device.Viewport()
 		local boxPosition = box.AbsolutePosition
+		local boxSize = box.AbsoluteSize
 
-		local height = panelHeight(#results)
-		local maxHeight = math.max(rootSize.Y - Tokens.TitleHeight - 8, ROW_HEIGHT)
-		height = math.min(height, maxHeight)
+		local height = math.min(panelHeight(#results), math.max(viewport.Y - 60, ROW_HEIGHT))
+		local width = PANEL_WIDTH
 
-		local x = math.clamp(boxPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
-		local y = Tokens.TitleHeight + 4
+		local x = math.clamp(boxPosition.X, 4, math.max(viewport.X - width - 4, 4))
+		local y = boxPosition.Y + boxSize.Y + 4
 
-		panel.Size = UDim2.fromOffset(PANEL_WIDTH, height)
-		panel.Position = UDim2.fromOffset(x, y)
+		-- 下面放不下就翻到上面
+		if y + height > viewport.Y - 8 then
+			y = boxPosition.Y - height - 4
+		end
+		if y < 4 then
+			y = 4
+		end
+
+		panel.Size = UDim2.fromOffset(width, height)
+		panel.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
 	end
 
 	local function paint()
@@ -1021,7 +1042,7 @@ return function(window)
 			ClipsDescendants = true,
 			Visible = false,
 			ZIndex = 45,
-			Parent = window.Overlay,
+			Parent = gui,
 		})
 		search.Panel = panel
 		Creator.Corner(panel, Tokens.Radius)
@@ -1154,6 +1175,18 @@ return function(window)
 			return
 		end
 		search:SetQuery(query)
+	end)
+
+	window._reg:Connect(box:GetPropertyChangedSignal("AbsolutePosition"), function()
+		if opened then
+			updateGeometry()
+		end
+	end)
+
+	window._reg:Connect(window.Root:GetPropertyChangedSignal("Position"), function()
+		if opened then
+			updateGeometry()
+		end
 	end)
 
 	-- ===== 点击外部关闭 =====
@@ -1411,12 +1444,12 @@ end
 __M[8] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
-    Tab · 一个标签页
-    由「上方按钮」+「下方容器」两部分组成，容器里放 Section。
+    Tab · 侧边栏标签页（竖排）
+    按钮：占满侧栏宽度、左对齐、选中时左侧有一根强调色竖条
+    容器：右侧内容区里的一个 Frame，只在选中时可见
 ]]
 
 local Creator = __require(11)
-local Device = __require(12)
 local Motion = __require(14)
 local Theme = __require(29)
 local Tokens = __require(32)
@@ -1438,21 +1471,33 @@ function Tab.new(window, config)
 		TextSize = Tokens.FontSize,
 		TextColor3 = Theme.TextMuted,
 		TextTransparency = Theme.TextMutedTransparency,
-		BackgroundColor3 = Theme.Tab,
-		BackgroundTransparency = Theme.TabTransparency,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		BackgroundColor3 = Theme.TabActive,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Size = UDim2.new(0, 0, 1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(1, 0, 0, 30),
 		Parent = window.TabBar,
 	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
 		Creator.New("UIPadding", {
-			PaddingLeft = UDim.new(0, 12),
-			PaddingRight = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 14),
+			PaddingRight = UDim.new(0, 6),
 		}),
-		Creator.New("UISizeConstraint", {
-			MinSize = Vector2.new(64, 0),
-		}),
+	})
+
+	-- 选中时左侧的强调条
+	self.Indicator = Creator.New("Frame", {
+		Name = "Indicator",
+		Size = UDim2.new(0, 2, 0, 16),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = Theme.AccentTransparency,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = self.TabButton,
 	})
 
 	self.Container = Creator.New("Frame", {
@@ -1474,18 +1519,19 @@ function Tab.new(window, config)
 
 	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabHoverTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = 0.92 }, Tokens.AnimFast)
 		end
 	end)
 
 	window._reg:Connect(self.TabButton.MouseLeave, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 		end
 	end)
 
 	window._reg:Add(window:OnTheme(function()
 		self:SetSelected(self.Selected, true)
+		self.Indicator.BackgroundColor3 = Theme.Accent
 	end))
 
 	self:SetSelected(false)
@@ -1503,11 +1549,13 @@ function Tab:SetSelected(selected, force)
 		self.TabButton.TextColor3 = Theme.Text
 		self.TabButton.BackgroundColor3 = Theme.TabActive
 		self.TabButton.BackgroundTransparency = Theme.TabActiveTransparency
+		self.Indicator.Visible = true
 		self.Container.Visible = true
 	else
 		self.TabButton.TextColor3 = Theme.TextMuted
-		self.TabButton.BackgroundColor3 = Theme.Tab
-		self.TabButton.BackgroundTransparency = Theme.TabTransparency
+		self.TabButton.BackgroundColor3 = Theme.TabActive
+		self.TabButton.BackgroundTransparency = 1
+		self.Indicator.Visible = false
 		self.Container.Visible = false
 	end
 end
@@ -2041,28 +2089,50 @@ function Window.new(config)
 		Parent = self.TitleBar,
 	})
 
-	-- ===== Tab 栏（横向可滚动，Tab 多了不会挤爆）=====
+	-- ===== 左侧竖排 Tab 栏 =====
+	local tabWidth = tonumber(config.TabWidth) or 150
+	self.TabWidth = tabWidth
+
 	self.TabBar = Creator.New("ScrollingFrame", {
 		Name = "TabBar",
-		Size = UDim2.new(1, 0, 0, Tokens.TabHeight),
+		Size = UDim2.new(0, tabWidth, 1, -(Tokens.TitleHeight + 1)),
 		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.X,
-		ScrollingDirection = Enum.ScrollingDirection.X,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 0,
 		ScrollingEnabled = true,
 		Parent = self.Root,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+		}),
 	})
-	Creator.List(self.TabBar, 0, Enum.FillDirection.Horizontal)
+	Creator.List(self.TabBar, 4)
 
-	-- ===== 内容区 =====
-	local contentTop = Tokens.TitleHeight + 1 + Tokens.TabHeight + 1
+	-- 侧栏与内容之间的分隔线
+	self.TabBarLine = Creator.New("Frame", {
+		Name = "TabBarLine",
+		Size = UDim2.new(0, 1, 1, -(Tokens.TitleHeight + 1)),
+		Position = UDim2.fromOffset(tabWidth, Tokens.TitleHeight + 1),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		Parent = self.Root,
+	})
+
+	-- ===== 内容区（在侧栏右侧）=====
+	local contentLeft = tabWidth + 1
+	local contentTop = Tokens.TitleHeight + 1
 	self.Content = Creator.New("ScrollingFrame", {
 		Name = "Content",
-		Size = UDim2.new(1, 0, 1, -contentTop),
-		Position = UDim2.fromOffset(0, contentTop),
+		Size = UDim2.new(1, -contentLeft, 1, -contentTop),
+		Position = UDim2.fromOffset(contentLeft, contentTop),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -2203,6 +2273,11 @@ function Window.new(config)
 		if self.ResizeCornerH then
 			self.ResizeCornerH.BackgroundColor3 = Theme.TextMuted
 			self.ResizeCornerV.BackgroundColor3 = Theme.TextMuted
+		end
+
+		if self.TabBarLine then
+			self.TabBarLine.BackgroundColor3 = Theme.Separator
+			self.TabBarLine.BackgroundTransparency = Theme.SeparatorTransparency
 		end
 
 		self:SetFocused(self.Focused, true)
@@ -5487,7 +5562,7 @@ end
 __M[33] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.10.1"
+return "0.11.0"
 end
 
 return __require(1)

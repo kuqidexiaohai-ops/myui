@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Creator = require("../Core/Creator")
 local Device = require("../Core/Device")
+local Env = require("../Core/Env")
 local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
@@ -48,6 +49,18 @@ return function(window)
 	local results = {}
 	local query = ""
 	local opened = false
+
+	-- 独立 ScreenGui：面板放在屏幕空间，不受窗口层级/裁剪影响，点击更容易命中
+	local gui = Creator.New("ScreenGui", {
+		Name = "MyUI_Search",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 1001,
+		Enabled = true,
+	})
+	gui.Parent = Env.Container()
+	window._reg:Add(gui)
 
 	local box = Creator.New("TextBox", {
 		Name = "SearchBox",
@@ -93,19 +106,27 @@ return function(window)
 		if not panel then
 			return
 		end
-		local rootPosition = window.Root.AbsolutePosition
-		local rootSize = window.Root.AbsoluteSize
+
+		local viewport = Device.Viewport()
 		local boxPosition = box.AbsolutePosition
+		local boxSize = box.AbsoluteSize
 
-		local height = panelHeight(#results)
-		local maxHeight = math.max(rootSize.Y - Tokens.TitleHeight - 8, ROW_HEIGHT)
-		height = math.min(height, maxHeight)
+		local height = math.min(panelHeight(#results), math.max(viewport.Y - 60, ROW_HEIGHT))
+		local width = PANEL_WIDTH
 
-		local x = math.clamp(boxPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
-		local y = Tokens.TitleHeight + 4
+		local x = math.clamp(boxPosition.X, 4, math.max(viewport.X - width - 4, 4))
+		local y = boxPosition.Y + boxSize.Y + 4
 
-		panel.Size = UDim2.fromOffset(PANEL_WIDTH, height)
-		panel.Position = UDim2.fromOffset(x, y)
+		-- 下面放不下就翻到上面
+		if y + height > viewport.Y - 8 then
+			y = boxPosition.Y - height - 4
+		end
+		if y < 4 then
+			y = 4
+		end
+
+		panel.Size = UDim2.fromOffset(width, height)
+		panel.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
 	end
 
 	local function paint()
@@ -183,7 +204,7 @@ return function(window)
 			ClipsDescendants = true,
 			Visible = false,
 			ZIndex = 45,
-			Parent = window.Overlay,
+			Parent = gui,
 		})
 		search.Panel = panel
 		Creator.Corner(panel, Tokens.Radius)
@@ -316,6 +337,18 @@ return function(window)
 			return
 		end
 		search:SetQuery(query)
+	end)
+
+	window._reg:Connect(box:GetPropertyChangedSignal("AbsolutePosition"), function()
+		if opened then
+			updateGeometry()
+		end
+	end)
+
+	window._reg:Connect(window.Root:GetPropertyChangedSignal("Position"), function()
+		if opened then
+			updateGeometry()
+		end
 	end)
 
 	-- ===== 点击外部关闭 =====

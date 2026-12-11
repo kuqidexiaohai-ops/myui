@@ -156,28 +156,50 @@ function Window.new(config)
 		Parent = self.TitleBar,
 	})
 
-	-- ===== Tab 栏（横向可滚动，Tab 多了不会挤爆）=====
+	-- ===== 左侧竖排 Tab 栏 =====
+	local tabWidth = tonumber(config.TabWidth) or 150
+	self.TabWidth = tabWidth
+
 	self.TabBar = Creator.New("ScrollingFrame", {
 		Name = "TabBar",
-		Size = UDim2.new(1, 0, 0, Tokens.TabHeight),
+		Size = UDim2.new(0, tabWidth, 1, -(Tokens.TitleHeight + 1)),
 		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.X,
-		ScrollingDirection = Enum.ScrollingDirection.X,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 0,
 		ScrollingEnabled = true,
 		Parent = self.Root,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+		}),
 	})
-	Creator.List(self.TabBar, 0, Enum.FillDirection.Horizontal)
+	Creator.List(self.TabBar, 4)
 
-	-- ===== 内容区 =====
-	local contentTop = Tokens.TitleHeight + 1 + Tokens.TabHeight + 1
+	-- 侧栏与内容之间的分隔线
+	self.TabBarLine = Creator.New("Frame", {
+		Name = "TabBarLine",
+		Size = UDim2.new(0, 1, 1, -(Tokens.TitleHeight + 1)),
+		Position = UDim2.fromOffset(tabWidth, Tokens.TitleHeight + 1),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		Parent = self.Root,
+	})
+
+	-- ===== 内容区（在侧栏右侧）=====
+	local contentLeft = tabWidth + 1
+	local contentTop = Tokens.TitleHeight + 1
 	self.Content = Creator.New("ScrollingFrame", {
 		Name = "Content",
-		Size = UDim2.new(1, 0, 1, -contentTop),
-		Position = UDim2.fromOffset(0, contentTop),
+		Size = UDim2.new(1, -contentLeft, 1, -contentTop),
+		Position = UDim2.fromOffset(contentLeft, contentTop),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -318,6 +340,11 @@ function Window.new(config)
 		if self.ResizeCornerH then
 			self.ResizeCornerH.BackgroundColor3 = Theme.TextMuted
 			self.ResizeCornerV.BackgroundColor3 = Theme.TextMuted
+		end
+
+		if self.TabBarLine then
+			self.TabBarLine.BackgroundColor3 = Theme.Separator
+			self.TabBarLine.BackgroundTransparency = Theme.SeparatorTransparency
 		end
 
 		self:SetFocused(self.Focused, true)
