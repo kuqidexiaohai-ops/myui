@@ -25,10 +25,19 @@ if ($status) {
     Write-Host "==> 3/3 推送" -ForegroundColor Cyan
     # git 把进度写到 stderr，PS 5.1 在 Stop 模式下会当成错误中断，这里临时放宽
     $ErrorActionPreference = "Continue"
-    git push 2>&1 | Out-String | Write-Host
+    $pushed = $false
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        git push 2>&1 | Out-String | Write-Host
+        if ($LASTEXITCODE -eq 0) {
+            $pushed = $true
+            break
+        }
+        Write-Host "    第 $attempt 次推送失败，3 秒后重试…" -ForegroundColor Yellow
+        Start-Sleep -Seconds 3
+    }
     $ErrorActionPreference = "Stop"
-    if ($LASTEXITCODE -ne 0) {
-        throw "git push 失败（检查网络/凭据）"
+    if (-not $pushed) {
+        throw "git push 失败了 3 次（检查网络/凭据），comit 已经在本地"
     }
 } else {
     Write-Host "==> 2/3 没有代码改动，跳过提交" -ForegroundColor Yellow

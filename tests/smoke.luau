@@ -401,6 +401,28 @@ check("搜索：索引 / 匹配 / 跳转", function()
 	window:Destroy()
 end)
 
+check("搜索面板高度受行数上限约束", function()
+	local window = Library:Window { Title = "PanelTest", Size = UDim2.fromOffset(500, 400) }
+	local tab = window:Tab { Name = "Many" }
+	local section = tab:Section("列表")
+	for index = 1, 20 do
+		section:Toggle { Text = "Item " .. index }
+	end
+
+	assert(window.SearchUI ~= nil, "桌面端应该有搜索 UI")
+	window.SearchUI:SetQuery("item")
+
+	local panel = window.SearchUI.Panel
+	assert(panel ~= nil, "面板没创建")
+	assert(panel.Visible == true, "面板没显示")
+	assert(panel.Size.Y.Offset <= 12 * 26 + 8, "面板高度超了（会撑出空白大块）: " .. tostring(panel.Size.Y.Offset))
+
+	window.SearchUI:SetQuery("zzzz")
+	assert(window.SearchUI.Panel.Size.Y.Offset <= 26 + 8, "空结果面板高度不对")
+
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

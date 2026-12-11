@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.7.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 11:06 UTC
+    MyUI v0.7.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 11:16 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -845,12 +845,22 @@ local function schedule(seconds, callback)
 	end
 end
 
-local function defer(callback)
-	if type(task) == "table" and type(task.defer) == "function" then
-		task.defer(callback)
+-- 等一帧：切 Tab 后布局要到下一帧才更新，不然量到的坐标全是 0
+local function nextFrame(callback)
+	if type(task) == "table" and type(task.wait) == "function" then
+		task.spawn(function()
+			task.wait()
+			callback()
+		end)
 	else
 		callback()
 	end
+end
+
+-- 面板高度只能按"实际渲染的行数"算，否则会撑出一大块空白
+local function panelHeight(resultCount)
+	local visibleRows = math.max(math.min(resultCount, MAX_RESULTS), 1)
+	return visibleRows * ROW_HEIGHT + 8
 end
 
 return function(window)
@@ -901,23 +911,50 @@ return function(window)
 		local rootSize = window.Root.AbsoluteSize
 		local boxPosition = box.AbsolutePosition
 
+		local height = panelHeight(#results)
+		-- 不允许超出窗口（避免盖住整个屏幕）
+		local maxHeight = math.max(rootSize.Y - Tokens.TitleHeight - 8, ROW_HEIGHT)
+		height = math.min(height, maxHeight)
+
 		local x = math.clamp(boxPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
 		local y = Tokens.TitleHeight + 4
 
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, height)
 		panel.Position = UDim2.fromOffset(x, y)
 	end
 
 	local function paint()
+		-- 没有结果时给一行提示，避免出现一块空白面板
+		if #results == 0 then
+			for index = 1, MAX_RESULTS do
+				local row = rows[index]
+				if row then
+					if index == 1 then
+						row.Frame.Visible = true
+						row.Frame.BackgroundTransparency = 1
+						row.Label.Text = "没有匹配项"
+						row.Path.Text = ""
+						row.Entry = nil
+					else
+						row.Frame.Visible = false
+					end
+				end
+			end
+			return
+		end
+
 		for index = 1, MAX_RESULTS do
 			local row = rows[index]
 			local entry = results[index]
 			if row then
 				if entry then
 					row.Frame.Visible = true
+					row.Entry = entry
 					row.Label.Text = entry.Text ~= "" and entry.Text or (entry.Section or "设置")
 					row.Path.Text = entry.Path
 				else
 					row.Frame.Visible = false
+					row.Entry = nil
 				end
 			end
 		end
@@ -930,7 +967,7 @@ return function(window)
 
 		panel = Creator.New("Frame", {
 			Name = "SearchPanel",
-			Size = UDim2.fromOffset(PANEL_WIDTH, 8),
+			Size = UDim2.fromOffset(PANEL_WIDTH, ROW_HEIGHT + 8),
 			BackgroundColor3 = Theme.Panel,
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
@@ -939,6 +976,7 @@ return function(window)
 			ZIndex = 45,
 			Parent = window.Overlay,
 		})
+		search.Panel = panel
 		Creator.Corner(panel, Tokens.Radius)
 		search._stroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
@@ -1006,8 +1044,7 @@ return function(window)
 				if row.Entry then
 					search.Reveal(row.Entry)
 				end
-			end)
-		end
+			end)		end
 	end
 
 	local function close()
@@ -1021,7 +1058,7 @@ return function(window)
 		buildPanel()
 		opened = true
 		panel.Visible = true
-		panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
 		updateGeometry()
 	end
 
@@ -1029,7 +1066,7 @@ return function(window)
 		results = window:Search(query)
 		if opened then
 			paint()
-			panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+			panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
 			updateGeometry()
 		end
 		return results
@@ -1448,10 +1485,13 @@ end
 __M[9] = function() --[[ Components/Toast ]]
 --!nocheck
 --[[
-    Toast · 右下角的通知卡片
+    Toast · 右上角的通知卡片
     - 独立 ScreenGui（窗口最小化/关闭也能用）
     - 淡入淡出、点击关闭、自动消失
     - 主题热切换时颜色跟着变
+
+    不用 CanvasGroup：AutomaticSize 在 CanvasGroup 上不可靠，
+    之前会导致卡片被撑成整屏高。这里用普通 Frame + 逐属性淡入。
 ]]
 
 local Env = __require(14)
@@ -1467,6 +1507,7 @@ local holder = nil
 local live = {}
 local order = 0
 local MAX_LIVE = 4
+local CARD_WIDTH = 300
 
 local function accentColor(kind)
 	if kind == "error" then
@@ -1478,7 +1519,7 @@ local function accentColor(kind)
 	return Theme.Accent
 end
 
--- 测试环境没有 task 库，就直接执行（真实 Roblox 里当然用 task.delay）
+-- 测试环境没有 task 库，就直接执行
 local function schedule(seconds, callback)
 	if type(task) == "table" and type(task.delay) == "function" then
 		task.delay(seconds, callback)
@@ -1503,7 +1544,7 @@ local function ensure()
 
 	holder = Creator.New("Frame", {
 		Name = "Holder",
-		Size = UDim2.new(0, 320, 1, -32),
+		Size = UDim2.new(0, CARD_WIDTH, 1, -32),
 		Position = UDim2.new(1, -16, 0, 16),
 		AnchorPoint = Vector2.new(1, 0),
 		BackgroundTransparency = 1,
@@ -1524,18 +1565,21 @@ function Toast.Push(config)
 	config = config or {}
 	order = order + 1
 
-	local card = Creator.New("CanvasGroup", {
+	local card = Creator.New("Frame", {
 		Name = "Toast",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Theme.Panel,
-		BackgroundTransparency = Theme.PanelTransparency,
-		GroupTransparency = 1,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 		Parent = holder,
 	}, {
 		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 		Creator.New("UIPadding", {
 			PaddingTop = UDim.new(0, 8),
 			PaddingBottom = UDim.new(0, 8),
@@ -1547,7 +1591,7 @@ function Toast.Push(config)
 	local stroke = Creator.New("UIStroke", {
 		Thickness = Tokens.Border,
 		Color = Theme.Border,
-		Transparency = Theme.BorderTransparency,
+		Transparency = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = card,
 	})
@@ -1557,7 +1601,7 @@ function Toast.Push(config)
 		Size = UDim2.new(0, 3, 1, -16),
 		Position = UDim2.fromOffset(0, 8),
 		BackgroundColor3 = accentColor(config.Type),
-		BackgroundTransparency = 0,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Parent = card,
 	})
@@ -1567,6 +1611,7 @@ function Toast.Push(config)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSize,
 		TextColor3 = Theme.Text,
+		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 16),
@@ -1579,6 +1624,7 @@ function Toast.Push(config)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
+		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
@@ -1586,12 +1632,6 @@ function Toast.Push(config)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 0),
 		LayoutOrder = 2,
-		Parent = card,
-	})
-
-	Creator.New("UIListLayout", {
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = card,
 	})
 
@@ -1617,8 +1657,13 @@ function Toast.Push(config)
 		end
 		entry.Closed = true
 
-		Motion.To(card, { GroupTransparency = 1 }, 0.16)
-		schedule(0.18, function()
+		Motion.To(card, { BackgroundTransparency = 1 }, 0.16)
+		Motion.To(stroke, { Transparency = 1 }, 0.16)
+		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
+		Motion.To(title, { TextTransparency = 1 }, 0.16)
+		Motion.To(content, { TextTransparency = 1 }, 0.16)
+
+		schedule(0.2, function()
 			if card and card.Parent then
 				card:Destroy()
 			end
@@ -1649,7 +1694,12 @@ function Toast.Push(config)
 		end
 	end)
 
-	Motion.To(card, { GroupTransparency = 0 }, 0.18)
+	-- 淡入
+	Motion.To(card, { BackgroundTransparency = Theme.PanelTransparency }, 0.18)
+	Motion.To(stroke, { Transparency = Theme.BorderTransparency }, 0.18)
+	Motion.To(accent, { BackgroundTransparency = 0 }, 0.18)
+	Motion.To(title, { TextTransparency = 0 }, 0.18)
+	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 
 	local duration = config.Duration
 	if duration == nil then
@@ -2274,7 +2324,7 @@ function Window:Search(query)
 	return limited
 end
 
--- 跳到某个控件：切 Tab → 滚动 → 高亮闪一下
+-- 跳到某个控件：切 Tab → 等一帧布局 → 滚动 → 高亮闪一下
 function Window:Reveal(entry)
 	if not entry or not entry.Frame or not entry.Frame.Parent then
 		return false
@@ -2289,29 +2339,25 @@ function Window:Reveal(entry)
 		end
 
 		local content = self.Content
-		local offset = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
-		content.CanvasPosition = Vector2.new(0, math.max(0, offset - 40))
+		if content.AbsoluteSize.Y > 0 then
+			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
+			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
+		end
 
-		local highlight = Creator.New("Frame", {
+		-- 高光：直接挂在目标控件上，随元素移动，不会被滚动区裁掉
+		local highlight = Creator.New("UIStroke", {
 			Name = "SearchHighlight",
-			Size = UDim2.fromOffset(frame.AbsoluteSize.X, frame.AbsoluteSize.Y),
-			Position = UDim2.fromOffset(
-				frame.AbsolutePosition.X - self.Root.AbsolutePosition.X,
-				frame.AbsolutePosition.Y - self.Root.AbsolutePosition.Y
-			),
-			BackgroundColor3 = Theme.Accent,
-			BackgroundTransparency = 0.82,
-			BorderSizePixel = 0,
-			ZIndex = 30,
-			Parent = self.Overlay,
+			Thickness = 2,
+			Color = Theme.Accent,
+			Transparency = 0.05,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = frame,
 		})
-		local stroke = Creator.Stroke(highlight, Theme.Accent, 0, 2)
 
-		Motion.To(highlight, { BackgroundTransparency = 1 }, 0.9)
-		Motion.To(stroke, { Transparency = 1 }, 0.9)
+		Motion.To(highlight, { Transparency = 1 }, 1)
 
 		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(1, function()
+			task.delay(1.1, function()
 				if highlight and highlight.Parent then
 					highlight:Destroy()
 				end
@@ -2321,8 +2367,12 @@ function Window:Reveal(entry)
 		end
 	end
 
-	if type(task) == "table" and type(task.defer) == "function" then
-		task.defer(apply)
+	-- 切 Tab 后布局要到下一帧才生效，直接量会是 0
+	if type(task) == "table" and type(task.wait) == "function" then
+		task.spawn(function()
+			task.wait()
+			apply()
+		end)
 	else
 		apply()
 	end
@@ -5265,7 +5315,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.7.0"
+return "0.7.1"
 end
 
 return __require(1)

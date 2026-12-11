@@ -27,12 +27,22 @@ local function schedule(seconds, callback)
 	end
 end
 
-local function defer(callback)
-	if type(task) == "table" and type(task.defer) == "function" then
-		task.defer(callback)
+-- 等一帧：切 Tab 后布局要到下一帧才更新，不然量到的坐标全是 0
+local function nextFrame(callback)
+	if type(task) == "table" and type(task.wait) == "function" then
+		task.spawn(function()
+			task.wait()
+			callback()
+		end)
 	else
 		callback()
 	end
+end
+
+-- 面板高度只能按"实际渲染的行数"算，否则会撑出一大块空白
+local function panelHeight(resultCount)
+	local visibleRows = math.max(math.min(resultCount, MAX_RESULTS), 1)
+	return visibleRows * ROW_HEIGHT + 8
 end
 
 return function(window)
@@ -83,23 +93,50 @@ return function(window)
 		local rootSize = window.Root.AbsoluteSize
 		local boxPosition = box.AbsolutePosition
 
+		local height = panelHeight(#results)
+		-- 不允许超出窗口（避免盖住整个屏幕）
+		local maxHeight = math.max(rootSize.Y - Tokens.TitleHeight - 8, ROW_HEIGHT)
+		height = math.min(height, maxHeight)
+
 		local x = math.clamp(boxPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
 		local y = Tokens.TitleHeight + 4
 
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, height)
 		panel.Position = UDim2.fromOffset(x, y)
 	end
 
 	local function paint()
+		-- 没有结果时给一行提示，避免出现一块空白面板
+		if #results == 0 then
+			for index = 1, MAX_RESULTS do
+				local row = rows[index]
+				if row then
+					if index == 1 then
+						row.Frame.Visible = true
+						row.Frame.BackgroundTransparency = 1
+						row.Label.Text = "没有匹配项"
+						row.Path.Text = ""
+						row.Entry = nil
+					else
+						row.Frame.Visible = false
+					end
+				end
+			end
+			return
+		end
+
 		for index = 1, MAX_RESULTS do
 			local row = rows[index]
 			local entry = results[index]
 			if row then
 				if entry then
 					row.Frame.Visible = true
+					row.Entry = entry
 					row.Label.Text = entry.Text ~= "" and entry.Text or (entry.Section or "设置")
 					row.Path.Text = entry.Path
 				else
 					row.Frame.Visible = false
+					row.Entry = nil
 				end
 			end
 		end
@@ -112,7 +149,7 @@ return function(window)
 
 		panel = Creator.New("Frame", {
 			Name = "SearchPanel",
-			Size = UDim2.fromOffset(PANEL_WIDTH, 8),
+			Size = UDim2.fromOffset(PANEL_WIDTH, ROW_HEIGHT + 8),
 			BackgroundColor3 = Theme.Panel,
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
@@ -121,6 +158,7 @@ return function(window)
 			ZIndex = 45,
 			Parent = window.Overlay,
 		})
+		search.Panel = panel
 		Creator.Corner(panel, Tokens.Radius)
 		search._stroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
@@ -188,8 +226,7 @@ return function(window)
 				if row.Entry then
 					search.Reveal(row.Entry)
 				end
-			end)
-		end
+			end)		end
 	end
 
 	local function close()
@@ -203,7 +240,7 @@ return function(window)
 		buildPanel()
 		opened = true
 		panel.Visible = true
-		panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
 		updateGeometry()
 	end
 
@@ -211,7 +248,7 @@ return function(window)
 		results = window:Search(query)
 		if opened then
 			paint()
-			panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.max(#results, 1) * ROW_HEIGHT + 8)
+			panel.Size = UDim2.fromOffset(PANEL_WIDTH, panelHeight(#results))
 			updateGeometry()
 		end
 		return results

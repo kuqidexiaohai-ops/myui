@@ -1,9 +1,12 @@
 --!nocheck
 --[[
-    Toast · 右下角的通知卡片
+    Toast · 右上角的通知卡片
     - 独立 ScreenGui（窗口最小化/关闭也能用）
     - 淡入淡出、点击关闭、自动消失
     - 主题热切换时颜色跟着变
+
+    不用 CanvasGroup：AutomaticSize 在 CanvasGroup 上不可靠，
+    之前会导致卡片被撑成整屏高。这里用普通 Frame + 逐属性淡入。
 ]]
 
 local Env = require("../Core/Env")
@@ -19,6 +22,7 @@ local holder = nil
 local live = {}
 local order = 0
 local MAX_LIVE = 4
+local CARD_WIDTH = 300
 
 local function accentColor(kind)
 	if kind == "error" then
@@ -30,7 +34,7 @@ local function accentColor(kind)
 	return Theme.Accent
 end
 
--- 测试环境没有 task 库，就直接执行（真实 Roblox 里当然用 task.delay）
+-- 测试环境没有 task 库，就直接执行
 local function schedule(seconds, callback)
 	if type(task) == "table" and type(task.delay) == "function" then
 		task.delay(seconds, callback)
@@ -55,7 +59,7 @@ local function ensure()
 
 	holder = Creator.New("Frame", {
 		Name = "Holder",
-		Size = UDim2.new(0, 320, 1, -32),
+		Size = UDim2.new(0, CARD_WIDTH, 1, -32),
 		Position = UDim2.new(1, -16, 0, 16),
 		AnchorPoint = Vector2.new(1, 0),
 		BackgroundTransparency = 1,
@@ -76,18 +80,21 @@ function Toast.Push(config)
 	config = config or {}
 	order = order + 1
 
-	local card = Creator.New("CanvasGroup", {
+	local card = Creator.New("Frame", {
 		Name = "Toast",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Theme.Panel,
-		BackgroundTransparency = Theme.PanelTransparency,
-		GroupTransparency = 1,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 		Parent = holder,
 	}, {
 		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 		Creator.New("UIPadding", {
 			PaddingTop = UDim.new(0, 8),
 			PaddingBottom = UDim.new(0, 8),
@@ -99,7 +106,7 @@ function Toast.Push(config)
 	local stroke = Creator.New("UIStroke", {
 		Thickness = Tokens.Border,
 		Color = Theme.Border,
-		Transparency = Theme.BorderTransparency,
+		Transparency = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = card,
 	})
@@ -109,7 +116,7 @@ function Toast.Push(config)
 		Size = UDim2.new(0, 3, 1, -16),
 		Position = UDim2.fromOffset(0, 8),
 		BackgroundColor3 = accentColor(config.Type),
-		BackgroundTransparency = 0,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Parent = card,
 	})
@@ -119,6 +126,7 @@ function Toast.Push(config)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSize,
 		TextColor3 = Theme.Text,
+		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 16),
@@ -131,6 +139,7 @@ function Toast.Push(config)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
+		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
@@ -138,12 +147,6 @@ function Toast.Push(config)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 0),
 		LayoutOrder = 2,
-		Parent = card,
-	})
-
-	Creator.New("UIListLayout", {
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = card,
 	})
 
@@ -169,8 +172,13 @@ function Toast.Push(config)
 		end
 		entry.Closed = true
 
-		Motion.To(card, { GroupTransparency = 1 }, 0.16)
-		schedule(0.18, function()
+		Motion.To(card, { BackgroundTransparency = 1 }, 0.16)
+		Motion.To(stroke, { Transparency = 1 }, 0.16)
+		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
+		Motion.To(title, { TextTransparency = 1 }, 0.16)
+		Motion.To(content, { TextTransparency = 1 }, 0.16)
+
+		schedule(0.2, function()
 			if card and card.Parent then
 				card:Destroy()
 			end
@@ -201,7 +209,12 @@ function Toast.Push(config)
 		end
 	end)
 
-	Motion.To(card, { GroupTransparency = 0 }, 0.18)
+	-- 淡入
+	Motion.To(card, { BackgroundTransparency = Theme.PanelTransparency }, 0.18)
+	Motion.To(stroke, { Transparency = Theme.BorderTransparency }, 0.18)
+	Motion.To(accent, { BackgroundTransparency = 0 }, 0.18)
+	Motion.To(title, { TextTransparency = 0 }, 0.18)
+	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 
 	local duration = config.Duration
 	if duration == nil then

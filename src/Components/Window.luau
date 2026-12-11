@@ -422,7 +422,7 @@ function Window:Search(query)
 	return limited
 end
 
--- 跳到某个控件：切 Tab → 滚动 → 高亮闪一下
+-- 跳到某个控件：切 Tab → 等一帧布局 → 滚动 → 高亮闪一下
 function Window:Reveal(entry)
 	if not entry or not entry.Frame or not entry.Frame.Parent then
 		return false
@@ -437,29 +437,25 @@ function Window:Reveal(entry)
 		end
 
 		local content = self.Content
-		local offset = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
-		content.CanvasPosition = Vector2.new(0, math.max(0, offset - 40))
+		if content.AbsoluteSize.Y > 0 then
+			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
+			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
+		end
 
-		local highlight = Creator.New("Frame", {
+		-- 高光：直接挂在目标控件上，随元素移动，不会被滚动区裁掉
+		local highlight = Creator.New("UIStroke", {
 			Name = "SearchHighlight",
-			Size = UDim2.fromOffset(frame.AbsoluteSize.X, frame.AbsoluteSize.Y),
-			Position = UDim2.fromOffset(
-				frame.AbsolutePosition.X - self.Root.AbsolutePosition.X,
-				frame.AbsolutePosition.Y - self.Root.AbsolutePosition.Y
-			),
-			BackgroundColor3 = Theme.Accent,
-			BackgroundTransparency = 0.82,
-			BorderSizePixel = 0,
-			ZIndex = 30,
-			Parent = self.Overlay,
+			Thickness = 2,
+			Color = Theme.Accent,
+			Transparency = 0.05,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = frame,
 		})
-		local stroke = Creator.Stroke(highlight, Theme.Accent, 0, 2)
 
-		Motion.To(highlight, { BackgroundTransparency = 1 }, 0.9)
-		Motion.To(stroke, { Transparency = 1 }, 0.9)
+		Motion.To(highlight, { Transparency = 1 }, 1)
 
 		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(1, function()
+			task.delay(1.1, function()
 				if highlight and highlight.Parent then
 					highlight:Destroy()
 				end
@@ -469,8 +465,12 @@ function Window:Reveal(entry)
 		end
 	end
 
-	if type(task) == "table" and type(task.defer) == "function" then
-		task.defer(apply)
+	-- 切 Tab 后布局要到下一帧才生效，直接量会是 0
+	if type(task) == "table" and type(task.wait) == "function" then
+		task.spawn(function()
+			task.wait()
+			apply()
+		end)
 	else
 		apply()
 	end
