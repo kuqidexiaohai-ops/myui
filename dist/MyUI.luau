@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.17.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 16:51 UTC
+    MyUI v0.17.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 16:52 UTC
     模块数量: 35
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1365,6 +1365,12 @@ return function(window)
 	window._reg:Connect(UserInputService.InputBegan, function(input)
 		if input.KeyCode == Enum.KeyCode.Escape and opened then
 			search:Close()
+			return
+		end
+
+		-- Ctrl+F 也能唤起（保留老习惯）
+		if input.KeyCode == Enum.KeyCode.F and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+			search:Toggle()
 		end
 	end)
 
@@ -5799,7 +5805,7 @@ end
 __M[35] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.17.0"
+return "0.17.1"
 end
 
 return __require(1)

@@ -337,6 +337,12 @@ return function(window)
 	window._reg:Connect(UserInputService.InputBegan, function(input)
 		if input.KeyCode == Enum.KeyCode.Escape and opened then
 			search:Close()
+			return
+		end
+
+		-- Ctrl+F 也能唤起（保留老习惯）
+		if input.KeyCode == Enum.KeyCode.F and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+			search:Toggle()
 		end
 	end)
 
