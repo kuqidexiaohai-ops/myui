@@ -1,6 +1,6 @@
 --!nocheck
 --[[
-    MyUI v0.10.0  |  A 风格（Iris 工具风）
+    MyUI v0.10.1  |  A 风格（Iris 工具风）
     构建时间: 2026-12-11 14:19 UTC
     模块数量: 33
     由 build/bundle.py 生成，请勿手工修改（改 src/）
@@ -625,9 +625,10 @@ function Watermark.new(library, config)
 		end
 	end)
 
-	-- 每秒统计
+	-- 每秒统计（文字也只在这时重建，避免每帧查 Ping）
 	local frames = 0
 	local lastClock = os.clock()
+	local lastTextUpdate = 0
 	local fps = 60
 	local lastTheme = nil
 
@@ -672,7 +673,11 @@ function Watermark.new(library, config)
 			stroke.Color = Theme.Border
 		end
 
-		label.Text = format()
+		-- 文字每 0.5 秒重建一次（里面要查 Ping，不能每帧都查）
+		if now - lastTextUpdate >= 0.5 then
+			lastTextUpdate = now
+			label.Text = format()
+		end
 	end)
 
 	local widget = {
@@ -5482,7 +5487,7 @@ end
 __M[33] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.10.0"
+return "0.10.1"
 end
 
 return __require(1)

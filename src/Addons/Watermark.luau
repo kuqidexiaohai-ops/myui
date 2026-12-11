@@ -114,9 +114,10 @@ function Watermark.new(library, config)
 		end
 	end)
 
-	-- 每秒统计
+	-- 每秒统计（文字也只在这时重建，避免每帧查 Ping）
 	local frames = 0
 	local lastClock = os.clock()
+	local lastTextUpdate = 0
 	local fps = 60
 	local lastTheme = nil
 
@@ -161,7 +162,11 @@ function Watermark.new(library, config)
 			stroke.Color = Theme.Border
 		end
 
-		label.Text = format()
+		-- 文字每 0.5 秒重建一次（里面要查 Ping，不能每帧都查）
+		if now - lastTextUpdate >= 0.5 then
+			lastTextUpdate = now
+			label.Text = format()
+		end
 	end)
 
 	local widget = {
