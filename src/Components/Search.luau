@@ -223,6 +223,9 @@ return function(window)
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(frame.MouseButton1Click, function()
+				if not opened then
+					return -- 已经被 InputBegan 的命中检测处理过了
+				end
 				if row.Entry then
 					search.Reveal(row.Entry)
 				end
@@ -291,6 +294,9 @@ return function(window)
 	end
 
 	function search:Reveal(entry)
+		pcall(function()
+			box:ReleaseFocus()
+		end)
 		window:Reveal(entry)
 		close()
 	end
@@ -303,6 +309,38 @@ return function(window)
 			return
 		end
 		search:SetQuery(query)
+	end)
+
+	-- 点击结果行：用坐标命中，而不是依赖按钮事件
+	-- （输入框处于聚焦状态时，第一次点击常常被"取消聚焦"吃掉，按钮收不到）
+	local function hitRow(position)
+		if not opened or not panel or not panel.Visible then
+			return false
+		end
+		for _, row in ipairs(rows) do
+			if row.Frame.Visible and row.Entry then
+				local absolute = row.Frame.AbsolutePosition
+				local size = row.Frame.AbsoluteSize
+				if position.X >= absolute.X
+					and position.X <= absolute.X + size.X
+					and position.Y >= absolute.Y
+					and position.Y <= absolute.Y + size.Y
+				then
+					search.Reveal(row.Entry)
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		hitRow(input.Position)
 	end)
 
 	window._reg:Connect(box.FocusLost, function(enterPressed)

@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.7.2  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 11:25 UTC
+    MyUI v0.7.3  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 11:34 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1041,6 +1041,9 @@ return function(window)
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(frame.MouseButton1Click, function()
+				if not opened then
+					return -- 已经被 InputBegan 的命中检测处理过了
+				end
 				if row.Entry then
 					search.Reveal(row.Entry)
 				end
@@ -1109,6 +1112,9 @@ return function(window)
 	end
 
 	function search:Reveal(entry)
+		pcall(function()
+			box:ReleaseFocus()
+		end)
 		window:Reveal(entry)
 		close()
 	end
@@ -1121,6 +1127,38 @@ return function(window)
 			return
 		end
 		search:SetQuery(query)
+	end)
+
+	-- 点击结果行：用坐标命中，而不是依赖按钮事件
+	-- （输入框处于聚焦状态时，第一次点击常常被"取消聚焦"吃掉，按钮收不到）
+	local function hitRow(position)
+		if not opened or not panel or not panel.Visible then
+			return false
+		end
+		for _, row in ipairs(rows) do
+			if row.Frame.Visible and row.Entry then
+				local absolute = row.Frame.AbsolutePosition
+				local size = row.Frame.AbsoluteSize
+				if position.X >= absolute.X
+					and position.X <= absolute.X + size.X
+					and position.Y >= absolute.Y
+					and position.Y <= absolute.Y + size.Y
+				then
+					search.Reveal(row.Entry)
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		hitRow(input.Position)
 	end)
 
 	window._reg:Connect(box.FocusLost, function(enterPressed)
@@ -1622,13 +1660,15 @@ function Toast.Push(config)
 		Parent = card,
 	})
 
+	-- 顶部 2px 指示条：固定高度，不参与 AutomaticSize 的循环
+	-- （之前用「靠左、高度 1,-16」既会让父子互相依赖，又会参与 UIListLayout）
 	local accent = Creator.New("Frame", {
 		Name = "Accent",
-		Size = UDim2.new(0, 3, 1, -16),
-		Position = UDim2.fromOffset(0, 8),
+		Size = UDim2.new(1, 0, 0, 2),
 		BackgroundColor3 = accentColor(config.Type),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
+		LayoutOrder = -1,
 		Parent = card,
 	})
 
@@ -1727,22 +1767,32 @@ function Toast.Push(config)
 	Motion.To(title, { TextTransparency = 0 }, 0.18)
 	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 
+	-- 卡片高度由内容决定（强调条是固定 2px，不会再撑爆）
+	schedule(0.06, function()
+		if not (card and card.Parent) then
+			return
+		end
+		if card.AbsoluteSize.Y > 260 then
+			print(("[MyUI] 通知高度仍然异常（%d）"):format(math.floor(card.AbsoluteSize.Y)))
+		end
+	end)
+
 	local duration = config.Duration
 	if duration == nil then
 		duration = 4
 	end
 
-	-- 兜底：万一 AutomaticSize 再次算出异常高度（长文本/引擎差异），夹到 200px 并截断
-	schedule(0.15, function()
+	-- 兜底：万一还有别的循环把高度撑爆，夹到 200px 并截断
+	schedule(0.2, function()
 		if not card or not card.Parent then
 			return
 		end
-		if card.AbsoluteSize.Y > 200 then
+		local height = card.AbsoluteSize.Y
+		if height > 260 then
 			card.AutomaticSize = Enum.AutomaticSize.None
 			card.Size = UDim2.new(1, 0, 0, 200)
 			content.TextTruncate = Enum.TextTruncate.AtEnd
-			content.TextWrapped = true
-			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(card.AbsoluteSize.Y)))
+			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(height)))
 		end
 	end)
 
@@ -2383,17 +2433,22 @@ function Window:Reveal(entry)
 
 		local content = self.Content
 
-		-- 滚动：先滚一次，再等画布尺寸更新后校正一次（AutomaticCanvasSize 会晚一帧）
+		-- 滚动：AutomaticCanvasSize 会晚一两帧才更新，所以滚三次校正
 		local function scrollTo()
 			if not frame.Parent or content.AbsoluteSize.Y <= 0 then
 				return
 			end
 			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
-			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
+			local canvasHeight = content.AbsoluteCanvasSize and content.AbsoluteCanvasSize.Y or 0
+			local maxScroll = math.max(canvasHeight - content.AbsoluteSize.Y, 0)
+			local y = math.clamp(target - 40, 0, math.max(maxScroll, 0))
+			content.CanvasPosition = Vector2.new(0, y)
 		end
+
 		scrollTo()
 		if type(task) == "table" and type(task.delay) == "function" then
 			task.delay(0.1, scrollTo)
+			task.delay(0.3, scrollTo)
 		end
 
 		-- 高光：描边 + 背景闪一下（只加描边太不明显）
@@ -5374,7 +5429,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.7.2"
+return "0.7.3"
 end
 
 return __require(1)

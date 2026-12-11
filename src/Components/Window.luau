@@ -440,17 +440,22 @@ function Window:Reveal(entry)
 
 		local content = self.Content
 
-		-- 滚动：先滚一次，再等画布尺寸更新后校正一次（AutomaticCanvasSize 会晚一帧）
+		-- 滚动：AutomaticCanvasSize 会晚一两帧才更新，所以滚三次校正
 		local function scrollTo()
 			if not frame.Parent or content.AbsoluteSize.Y <= 0 then
 				return
 			end
 			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
-			content.CanvasPosition = Vector2.new(0, math.max(0, target - 40))
+			local canvasHeight = content.AbsoluteCanvasSize and content.AbsoluteCanvasSize.Y or 0
+			local maxScroll = math.max(canvasHeight - content.AbsoluteSize.Y, 0)
+			local y = math.clamp(target - 40, 0, math.max(maxScroll, 0))
+			content.CanvasPosition = Vector2.new(0, y)
 		end
+
 		scrollTo()
 		if type(task) == "table" and type(task.delay) == "function" then
 			task.delay(0.1, scrollTo)
+			task.delay(0.3, scrollTo)
 		end
 
 		-- 高光：描边 + 背景闪一下（只加描边太不明显）

@@ -372,6 +372,14 @@ check("Watermark", function()
 	widget:Destroy() -- 重复销毁不应报错
 end)
 
+check("通知强调条不能撑爆卡片", function()
+	local toast = Library:Notify { Title = "T", Content = "C", Duration = 0, Type = "error" }
+	assert(toast.Accent ~= nil, "没有强调条")
+	assert(toast.Accent.Size.Y.Scale == 0, "强调条用了百分比高度（会把卡片撑爆）")
+	assert(toast.Accent.Size.Y.Offset <= 4, "强调条太高")
+	toast.Close()
+end)
+
 check("搜索：索引 / 匹配 / 跳转", function()
 	local window = Library:Window { Title = "SearchTest", Size = UDim2.fromOffset(500, 400) }
 	local tabA = window:Tab { Name = "AAA" }

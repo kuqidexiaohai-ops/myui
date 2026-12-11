@@ -111,13 +111,15 @@ function Toast.Push(config)
 		Parent = card,
 	})
 
+	-- 顶部 2px 指示条：固定高度，不参与 AutomaticSize 的循环
+	-- （之前用「靠左、高度 1,-16」既会让父子互相依赖，又会参与 UIListLayout）
 	local accent = Creator.New("Frame", {
 		Name = "Accent",
-		Size = UDim2.new(0, 3, 1, -16),
-		Position = UDim2.fromOffset(0, 8),
+		Size = UDim2.new(1, 0, 0, 2),
 		BackgroundColor3 = accentColor(config.Type),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
+		LayoutOrder = -1,
 		Parent = card,
 	})
 
@@ -216,22 +218,32 @@ function Toast.Push(config)
 	Motion.To(title, { TextTransparency = 0 }, 0.18)
 	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 
+	-- 卡片高度由内容决定（强调条是固定 2px，不会再撑爆）
+	schedule(0.06, function()
+		if not (card and card.Parent) then
+			return
+		end
+		if card.AbsoluteSize.Y > 260 then
+			print(("[MyUI] 通知高度仍然异常（%d）"):format(math.floor(card.AbsoluteSize.Y)))
+		end
+	end)
+
 	local duration = config.Duration
 	if duration == nil then
 		duration = 4
 	end
 
-	-- 兜底：万一 AutomaticSize 再次算出异常高度（长文本/引擎差异），夹到 200px 并截断
-	schedule(0.15, function()
+	-- 兜底：万一还有别的循环把高度撑爆，夹到 200px 并截断
+	schedule(0.2, function()
 		if not card or not card.Parent then
 			return
 		end
-		if card.AbsoluteSize.Y > 200 then
+		local height = card.AbsoluteSize.Y
+		if height > 260 then
 			card.AutomaticSize = Enum.AutomaticSize.None
 			card.Size = UDim2.new(1, 0, 0, 200)
 			content.TextTruncate = Enum.TextTruncate.AtEnd
-			content.TextWrapped = true
-			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(card.AbsoluteSize.Y)))
+			print(("[MyUI] 通知高度异常（%d），已夹到 200px"):format(math.floor(height)))
 		end
 	end)
 
