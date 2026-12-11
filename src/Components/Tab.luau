@@ -11,6 +11,8 @@ local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 local Section = require("./Section")
 
+local UserInputService = game:GetService("UserInputService")
+
 local Tab = {}
 Tab.__index = Tab
 
@@ -57,7 +59,65 @@ function Tab.new(window, config)
 	self._lazy = {}
 	self._lazyBuilt = false
 
+	-- 点击选择 + 拖拽排序（拖动超过 6px 才触发，避免误排序）
+	local dragging = false
+	local moved = false
+	local startY = 0
+
+	window._reg:Connect(self.TabButton.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = true
+			moved = false
+			startY = input.Position.Y
+		end
+	end)
+
+	window._reg:Connect(UserInputService.InputChanged, function(input)
+		if not dragging then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+
+		if math.abs(input.Position.Y - startY) > 6 then
+			moved = true
+		end
+		if not moved then
+			return
+		end
+
+		local count = 0
+		for _, other in ipairs(window._tabs) do
+			if other ~= self then
+				local position = other.TabButton.AbsolutePosition
+				local size = other.TabButton.AbsoluteSize
+				if input.Position.Y > position.Y + size.Y / 2 then
+					count = count + 1
+				end
+			end
+		end
+
+		window:MoveTab(self, count + 1)
+	end)
+
+	window._reg:Connect(UserInputService.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = false
+		end
+	end)
+
 	window._reg:Connect(self.TabButton.MouseButton1Click, function()
+		if moved then
+			moved = false
+			return
+		end
 		window:SelectTab(self)
 	end)
 
@@ -175,6 +235,22 @@ end
 
 function Tab:Divider()
 	return self:_flat():Divider()
+end
+
+function Tab:Image(config)
+	return self:_flat():Image(config)
+end
+
+function Tab:Table(config)
+	return self:_flat():Table(config)
+end
+
+function Tab:Tree(config)
+	return self:_flat():Tree(config)
+end
+
+function Tab:Plot(config)
+	return self:_flat():Plot(config)
 end
 
 return Tab

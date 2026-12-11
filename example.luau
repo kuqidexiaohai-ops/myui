@@ -148,7 +148,68 @@ ThemeTab:Paragraph {
 
 Library.ThemeEditor:Build(ThemeTab)
 
--- ===== Tab 5：Settings（存档）=====
+-- ===== Tab 5：Widgets（图片 / 表格 / 树 / 折线图 / 弹窗）=====
+local Widgets = Window:Tab { Name = "Widgets" }
+local Showcase = Widgets:Section("展示")
+
+Showcase:Paragraph {
+	Text = "图片、表格、树、折线图；输入框支持右键（复制 / 粘贴 / 清空）。",
+}
+
+Showcase:Image {
+	Image = "rbxasset://textures/ui/common/robux.png",
+	Height = 84,
+}
+
+Showcase:Table {
+	Columns = { "项目", "数值" },
+	Rows = {
+		{ "FPS", "60" },
+		{ "Ping", "42ms" },
+		{ "版本", Library.Version },
+	},
+	Height = 110,
+}
+
+Showcase:Tree {
+	Nodes = {
+		{
+			Text = "Aimbot",
+			Children = {
+				{ Text = "FOV" },
+				{ Text = "Smoothing" },
+				{ Text = "Wall Check" },
+			},
+		},
+		{ Text = "ESP" },
+	},
+}
+
+Showcase:Plot {
+	Values = { 12, 28, 20, 44, 36, 58, 42, 66, 50 },
+	Height = 90,
+}
+
+Showcase:Button {
+	Text = "打开确认弹窗",
+	Callback = function()
+		Window:Dialog {
+			Title = "确认操作",
+			Content = "这是一个二次确认弹窗，Esc 也能关闭。",
+			Buttons = {
+				{
+					Title = "确定",
+					Callback = function()
+						Library:Notify { Title = "已确认", Content = "你点了确定", Duration = 2, Type = "success" }
+					end,
+				},
+				{ Title = "取消" },
+			},
+		}
+	end,
+}
+
+-- ===== Tab 6：Settings（存档）=====
 local Settings = Window:Tab { Name = "Settings" }
 
 local Appearance = Settings:Section("Appearance")

@@ -143,4 +143,28 @@ function Section:Divider()
 	return require("../Elements/Divider")(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
+function Section:Image(config)
+	local element = require("../Elements/Image")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+function Section:Table(config)
+	local element = require("../Elements/Table")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+function Section:Tree(config)
+	local element = require("../Elements/Tree")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+function Section:Plot(config)
+	local element = require("../Elements/Plot")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
 return Section

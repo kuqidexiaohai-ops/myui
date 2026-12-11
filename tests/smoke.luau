@@ -642,6 +642,84 @@ check("一个颜色改全局", function()
 	window:Destroy()
 end)
 
+check("确认弹窗 Dialog", function()
+	local window = Library:Window { Title = "DialogTest", Size = UDim2.fromOffset(520, 400) }
+	local dialog = window:Dialog {
+		Title = "确认",
+		Content = "确定吗？",
+		Buttons = { { Title = "确定" }, { Title = "取消" } },
+	}
+	assert(dialog ~= nil, "没创建")
+	assert(dialog.Closed == false, "刚打开的弹窗不该是关闭状态")
+
+	dialog:Close()
+	assert(dialog.Closed == true, "关闭状态没更新")
+
+	window:Destroy()
+end)
+
+check("图片 / 表格 / 树 / 折线图", function()
+	local window = Library:Window { Title = "Widgets", Size = UDim2.fromOffset(560, 460) }
+	local tab = window:Tab { Name = "W" }
+	local section = tab:Section("组件")
+
+	local image = section:Image { Image = "rbxassetid://1", Height = 80 }
+	assert(image.Frame ~= nil, "图片没创建")
+	image:SetImage("rbxassetid://2")
+
+	local table = section:Table { Columns = { "A", "B" }, Rows = { { "1", "2" } } }
+	table:SetRows { { "3", "4" }, { "5", "6" } }
+
+	local tree = section:Tree { Nodes = { { Text = "根", Children = { { Text = "子" } } } } }
+	tree:SetNodes { { Text = "新根" } }
+
+	local plot = section:Plot { Values = { 1, 3, 2, 5 } }
+	plot:SetValues { 2, 4, 6 }
+
+	window:Destroy()
+end)
+
+check("Tab 拖拽排序（MoveTab）", function()
+	local window = Library:Window { Title = "Reorder", Size = UDim2.fromOffset(520, 400) }
+	local first = window:Tab { Name = "A" }
+	local second = window:Tab { Name = "B" }
+	local third = window:Tab { Name = "C" }
+
+	assert(window:MoveTab(third, 1), "移动失败")
+	assert(window._tabs[1] == third and window._tabs[2] == first and window._tabs[3] == second, "顺序不对")
+	assert(third.TabButton.LayoutOrder == 1, "LayoutOrder 没更新")
+
+	window:Destroy()
+end)
+
+check("多窗口层级", function()
+	local windowA = Library:Window { Title = "A", Size = UDim2.fromOffset(400, 300) }
+	local windowB = Library:Window { Title = "B", Size = UDim2.fromOffset(400, 300) }
+
+	local orderA = windowA.Gui.DisplayOrder
+	windowB:SetFocused(true)
+	assert(windowB.Gui.DisplayOrder > orderA, "聚焦后没有提升层级")
+
+	windowA:Destroy()
+	windowB:Destroy()
+end)
+
+check("右键菜单", function()
+	local window = Library:Window { Title = "Menu", Size = UDim2.fromOffset(520, 400) }
+	assert(window.ContextMenu ~= nil, "没创建")
+
+	window.ContextMenu:Open(Vector2.new(40, 60), {
+		{ Text = "复制", Callback = function() end },
+		{ Text = "清空" },
+	})
+	assert(window.ContextMenu.Menu.Visible == true, "菜单没显示")
+
+	window.ContextMenu:Close()
+	assert(window.ContextMenu.Menu.Visible == false, "菜单没关闭")
+
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

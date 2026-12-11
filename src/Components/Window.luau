@@ -56,6 +56,10 @@ function Window.new(config)
 	})
 	self.Gui.Parent = Env.Container()
 
+	if config.Library and type(config.Library.RaiseWindow) == "function" then
+		config.Library:RaiseWindow(self)
+	end
+
 	self.Root = Creator.New("Frame", {
 		Name = "Root",
 		Size = size,
@@ -254,6 +258,10 @@ function Window.new(config)
 	self._activeDropdown = nil
 	self._activeColorpicker = nil
 
+	-- 弹窗与右键菜单（各自每窗口一份）
+	self.DialogHost = require("./Dialog")(self)
+	self.ContextMenu = require("./ContextMenu")(self)
+
 	-- ===== 右下角缩放（一条 L 形细线，不挡内容）=====
 	self.MinSize = Vector2.new(480, 320)
 
@@ -433,6 +441,9 @@ function Window:SetFocused(focused, force)	if self.Focused == focused and not fo
 		return
 	end
 	self.Focused = focused
+	if focused and self.Library and type(self.Library.RaiseWindow) == "function" then
+		self.Library:RaiseWindow(self)
+	end
 	Motion.To(self.TitleBar, {
 		BackgroundColor3 = focused and Theme.TitleBgActive or Theme.TitleBg,
 		BackgroundTransparency = focused and Theme.TitleBgActiveTransparency or Theme.TitleBgTransparency,
@@ -575,6 +586,31 @@ function Window:_enableMinimizeKey(key)
 		end
 		self:Minimize()
 	end)
+end
+
+function Window:Dialog(config)
+	return self.DialogHost:New(config)
+end
+
+-- 拖拽排序：把某个 Tab 移到指定位置
+function Window:MoveTab(tab, targetIndex)
+	local index = table.find(self._tabs, tab)
+	if not index then
+		return false
+	end
+
+	targetIndex = math.clamp(targetIndex, 1, #self._tabs)
+	if index == targetIndex then
+		return false
+	end
+
+	table.remove(self._tabs, index)
+	table.insert(self._tabs, targetIndex, tab)
+
+	for order, item in ipairs(self._tabs) do
+		item.TabButton.LayoutOrder = order
+	end
+	return true
 end
 
 function Window:Tab(config)

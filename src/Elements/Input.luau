@@ -37,6 +37,11 @@ return function(card, config)
 	})
 	Creator.Stroke(box, Theme.Border, Theme.BorderTransparency)
 
+	-- 右键菜单：复制 / 粘贴 / 清空
+	if card.Window and card.Window.ContextMenu then
+		card.Window.ContextMenu:AttachToTextBox(box)
+	end
+
 	local input = { Type = "Input", Value = "" }
 
 	card.Registry:Add(card.Window:OnTheme(function()

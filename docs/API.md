@@ -79,6 +79,8 @@ local Window = Library:Window {
 | `Window:Minimize()` | 隐藏/恢复窗口，返回当前是否隐藏 |
 | `Window:SetFocused(bool)` | 手动改聚焦态（标题栏变蓝） |
 | `Window:Destroy()` | 销毁窗口与所有连接 |
+| `Window:Dialog(config)` | 打开确认弹窗（见下） |
+| `Window:MoveTab(tab, index)` | 调整 Tab 顺序（拖拽排序内部用的就是它） |
 | `Window:GetGeometry()` | 读窗口位置/尺寸 `{ X, Y, Width, Height }` |
 | `Window:SetGeometry(geo)` | 设置窗口位置/尺寸（会按屏幕钳制） |
 | `Window:Search(query)` | 搜索匹配的控件，返回结果数组（含 `Text` / `Path` / `Frame`） |
@@ -132,8 +134,9 @@ local Sec = Tab:Section("Aimbot")   -- 传 nil 或 "" 就没有分组标题
 
 Tab 也可以直接建控件（内部自动用一个无标题分组）：`Tab:Toggle{...}` / `Tab:Slider{...}` / `Tab:Dropdown{...}` / `Tab:Input{...}` / `Tab:Keybind{...}` / `Tab:Colorpicker{...}`。
 
-> Tab 显示在**窗口左侧的竖排侧栏**里，选中时左侧有一根强调色竖条。
+> Tab 显示在**窗口左侧的竖排侧栏**里，选中时只改变背景色。
 > 侧栏宽度由 `Window { TabWidth = 150 }` 控制，默认 150。
+> **按住 Tab 上下拖动可以排序**（移动超过 6px 才算拖拽，避免误触）。
 
 ### 懒加载分组
 
@@ -233,6 +236,75 @@ Sec:Button { Text = "执行", Callback = function() end }
 ```lua
 Sec:Paragraph { Text = "多行说明文字，会自动换行并撑高。" }
 Sec:Divider()   -- 一条 1px 分隔线
+```
+
+### Image
+
+```lua
+Sec:Image {
+    Image = "rbxassetid://1234567890",   -- 或 "rbxasset://textures/..."
+    Height = 90,
+    ScaleType = Enum.ScaleType.Fit,
+    Rounded = true,
+}
+```
+
+### Table
+
+```lua
+local table = Sec:Table {
+    Columns = { "项目", "数值" },
+    Rows = { { "FPS", "60" }, { "Ping", "42ms" } },
+    Height = 140,
+}
+table:SetRows { { "FPS", "58" } }
+```
+
+### Tree
+
+```lua
+local tree = Sec:Tree {
+    Nodes = {
+        { Text = "Aimbot", Children = { { Text = "FOV" }, { Text = "Smooth" } } },
+        { Text = "ESP", Callback = function() print("点击 ESP") end },
+    },
+}
+tree:SetNodes { { Text = "新根" } }
+```
+点父节点行展开/收起（`Expanded = false` 可以默认收起）。
+
+### Plot
+
+```lua
+local plot = Sec:Plot { Values = { 12, 28, 20, 44 }, Height = 90, Min = 0, Max = 60 }
+plot:SetValues { 2, 4, 6 }
+```
+
+### 确认弹窗
+
+```lua
+Window:Dialog {
+    Title = "删除配置",
+    Content = "确定要删除吗？此操作不可恢复。",
+    Buttons = {
+        { Title = "删除", Callback = function() end },
+        { Title = "取消" },
+    },
+    Yield = false,   -- true 则等弹窗关闭后才继续（会阻塞调用方）
+}
+```
+带遮罩挡住后面的点击，`Esc` / 取消 都能关。
+存档页的「删除」按钮已经接了二次确认。
+
+### 右键菜单
+
+输入框自带：**复制 / 粘贴 / 清空**（需要执行器支持 `setclipboard`，没有时用内部剪贴板兜底）。
+
+```lua
+Window.ContextMenu:Open(Vector2.new(x, y), {
+    { Text = "复制", Callback = function() end },
+})
+Window.ContextMenu:Close()
 ```
 
 ---

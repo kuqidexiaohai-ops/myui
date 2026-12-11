@@ -291,9 +291,27 @@ function SaveManager:BuildSection(tab)
 		Text = "删除",
 		Callback = function()
 			local name = currentName()
-			local ok, err = self:Delete(name)
-			self:Feedback(ok, ok and ("已删除: " .. tostring(name)) or ("删除失败: " .. tostring(err)))
-			refresh()
+			local window = self.Library.Windows and self.Library.Windows[1]
+
+			local function doDelete()
+				local ok, err = self:Delete(name)
+				self:Feedback(ok, ok and ("已删除: " .. tostring(name)) or ("删除失败: " .. tostring(err)))
+				refresh()
+			end
+
+			-- 有窗口就弹确认框，避免误删
+			if window and type(window.Dialog) == "function" then
+				window:Dialog {
+					Title = "删除配置",
+					Content = "确定要删除配置「" .. tostring(name) .. "」吗？此操作不可恢复。",
+					Buttons = {
+						{ Title = "删除", Callback = doDelete },
+						{ Title = "取消" },
+					},
+				}
+			else
+				doDelete()
+			end
 		end,
 	}
 

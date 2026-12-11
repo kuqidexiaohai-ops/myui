@@ -170,6 +170,18 @@ function Library:SetToggleKey(key)
 	return false
 end
 
+-- ===== 多窗口层级 =====
+-- 点哪个窗口，哪个窗口就到最上层
+Library._windowCounter = 0
+
+function Library:RaiseWindow(window)
+	if not window or not window.Gui then
+		return
+	end
+	self._windowCounter = self._windowCounter + 1
+	window.Gui.DisplayOrder = math.min(100 + self._windowCounter, 999)
+end
+
 toggleKeyConnection = UserInputService.InputBegan:Connect(function(input)
 	if input.KeyCode ~= Library.ToggleKey then
 		return
