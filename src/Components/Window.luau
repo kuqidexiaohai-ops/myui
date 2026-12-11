@@ -189,7 +189,15 @@ function Window.new(config)
 		Parent = self.Root,
 	})
 	Creator.List(self.Content, Tokens.Gap)
-	Creator.Pad(self.Content, Device.Padding())
+	-- 右下多留 8px，避免控件压在缩放把手上
+	local contentPadding = Device.Padding()
+	Creator.New("UIPadding", {
+		PaddingTop = UDim.new(0, contentPadding),
+		PaddingBottom = UDim.new(0, contentPadding + 8),
+		PaddingLeft = UDim.new(0, contentPadding),
+		PaddingRight = UDim.new(0, contentPadding + 8),
+		Parent = self.Content,
+	})
 
 	-- ===== 浮层 =====
 	self.Overlay = Creator.New("Frame", {
@@ -204,13 +212,13 @@ function Window.new(config)
 	self._activeDropdown = nil
 	self._activeColorpicker = nil
 
-	-- ===== 右下角缩放 =====
+	-- ===== 右下角缩放（一条 L 形细线，不挡内容）=====
 	self.MinSize = Vector2.new(480, 320)
 
 	self.ResizeHandle = Creator.New("TextButton", {
 		Name = "ResizeHandle",
-		Size = UDim2.fromOffset(16, 16),
-		Position = UDim2.new(1, -16, 1, -16),
+		Size = UDim2.fromOffset(14, 14),
+		Position = UDim2.new(1, -14, 1, -14),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
@@ -218,17 +226,26 @@ function Window.new(config)
 		ZIndex = 5,
 		Parent = self.Root,
 	})
-	for index = 1, 3 do
-		Creator.New("Frame", {
-			Size = UDim2.fromOffset(2, 2),
-			Position = UDim2.new(1, -4 - index * 4, 1, -4 - index * 4),
-			BackgroundColor3 = Theme.TextMuted,
-			BackgroundTransparency = 0.4,
-			BorderSizePixel = 0,
-			ZIndex = 5,
-			Parent = self.Root,
-		})
-	end
+
+	self.ResizeCornerH = Creator.New("Frame", {
+		Size = UDim2.new(0, 8, 0, 1),
+		Position = UDim2.new(1, -9, 1, -2),
+		BackgroundColor3 = Theme.TextMuted,
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+		Parent = self.Root,
+	})
+
+	self.ResizeCornerV = Creator.New("Frame", {
+		Size = UDim2.new(0, 1, 0, 8),
+		Position = UDim2.new(1, -2, 1, -9),
+		BackgroundColor3 = Theme.TextMuted,
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+		Parent = self.Root,
+	})
 
 	-- ===== 搜索（标题栏输入框 + 结果面板）=====
 	self.SearchUI = require("./Search")(self)
@@ -296,6 +313,11 @@ function Window.new(config)
 		if self.RestoreButton then
 			self.RestoreButton.BackgroundColor3 = Theme.TitleBg
 			self.RestoreButton.TextColor3 = Theme.Text
+		end
+
+		if self.ResizeCornerH then
+			self.ResizeCornerH.BackgroundColor3 = Theme.TextMuted
+			self.ResizeCornerV.BackgroundColor3 = Theme.TextMuted
 		end
 
 		self:SetFocused(self.Focused, true)
@@ -526,44 +548,59 @@ function Window:Search(query)
 	return limited
 end
 
--- 跳到某个控件：切 Tab → 等一帧布局 → 滚动 → 高亮闪一下
+-- 跳到某个控件：切 Tab → 反复校正滚动直到它真的可见 → 高亮
+-- 不再用「绝对滚动量」，因为画布尺寸/布局都可能是晚一帧才更新，算出来会偏
 function Window:Reveal(entry)
-	if not entry or not entry.Frame or not entry.Frame.Parent then
+	if not entry or not entry.Frame then
+		print("[MyUI][search] 跳转失败：没有目标控件")
+		return false
+	end
+	if not entry.Frame.Parent then
+		print("[MyUI][search] 跳转失败：目标控件已被销毁")
 		return false
 	end
 
 	self:SelectTab(entry.Tab)
 
-	local function apply()
+	local function ensureVisible()
+		local content = self.Content
+		if content.AbsoluteSize.Y <= 0 then
+			return false
+		end
+
+		local moved = false
+		for _ = 1, 6 do
+			local frame = entry.Frame
+			if not frame or not frame.Parent then
+				return false
+			end
+
+			local viewTop = content.AbsolutePosition.Y
+			local viewBottom = viewTop + content.AbsoluteSize.Y
+			local frameTop = frame.AbsolutePosition.Y
+			local frameBottom = frameTop + frame.AbsoluteSize.Y
+
+			if frameTop < viewTop + 8 then
+				content.CanvasPosition = content.CanvasPosition - Vector2.new(0, (viewTop + 8) - frameTop)
+				moved = true
+			elseif frameBottom > viewBottom - 8 then
+				content.CanvasPosition = content.CanvasPosition + Vector2.new(0, frameBottom - (viewBottom - 8))
+				moved = true
+			else
+				return true
+			end
+		end
+
+		return moved
+	end
+
+	local function highlight()
 		local frame = entry.Frame
 		if not frame or not frame.Parent then
 			return
 		end
 
-		print(("[MyUI][search] 跳转 → %s  (%s)"):format(tostring(entry.Text), tostring(entry.Path)))
-
-		local content = self.Content
-
-		-- 滚动：AutomaticCanvasSize 会晚一两帧才更新，所以滚三次校正
-		local function scrollTo()
-			if not frame.Parent or content.AbsoluteSize.Y <= 0 then
-				return
-			end
-			local target = (frame.AbsolutePosition.Y - content.AbsolutePosition.Y) + content.CanvasPosition.Y
-			local canvasHeight = content.AbsoluteCanvasSize and content.AbsoluteCanvasSize.Y or 0
-			local maxScroll = math.max(canvasHeight - content.AbsoluteSize.Y, 0)
-			local y = math.clamp(target - 40, 0, math.max(maxScroll, 0))
-			content.CanvasPosition = Vector2.new(0, y)
-		end
-
-		scrollTo()
-		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(0.1, scrollTo)
-			task.delay(0.3, scrollTo)
-		end
-
-		-- 高光：描边 + 背景闪一下（只加描边太不明显）
-		local highlight = Creator.New("UIStroke", {
+		local stroke = Creator.New("UIStroke", {
 			Name = "SearchHighlight",
 			Thickness = 2,
 			Color = Theme.Accent,
@@ -572,34 +609,48 @@ function Window:Reveal(entry)
 			Parent = frame,
 		})
 
-		if frame:IsA("GuiObject") then
-			frame.BackgroundTransparency = 0.55
-		end
-
-		Motion.To(highlight, { Transparency = 1 }, 0.9)
-		if frame:IsA("GuiObject") then
-			Motion.To(frame, { BackgroundTransparency = 1 }, 0.9)
-		end
+		Motion.To(stroke, { Transparency = 1 }, 1.2)
 
 		if type(task) == "table" and type(task.delay) == "function" then
-			task.delay(1, function()
-				if highlight and highlight.Parent then
-					highlight:Destroy()
+			task.delay(1.3, function()
+				if stroke and stroke.Parent then
+					stroke:Destroy()
 				end
 			end)
 		else
-			highlight:Destroy()
+			stroke:Destroy()
 		end
 	end
 
-	-- 切 Tab 后布局要到下一帧才生效，直接量会是 0
-	if type(task) == "table" and type(task.wait) == "function" then
+	local function run()
+		ensureVisible()
+		print(("[MyUI][search] 跳转 → %s  (%s)"):format(tostring(entry.Text), tostring(entry.Path)))
+		highlight()
+
+		if self.Library and type(self.Library.Notify) == "function" then
+			pcall(function()
+				self.Library:Notify {
+					Title = "已跳转",
+					Content = tostring(entry.Text) .. (entry.Path ~= "" and ("  ·  " .. entry.Path) or ""),
+					Duration = 2,
+				}
+			end)
+		end
+	end
+
+	-- 切 Tab 后要等一帧布局，然后每帧再校正几次（画布尺寸可能延迟）
+	if type(task) == "table" and type(task.spawn) == "function" then
 		task.spawn(function()
 			task.wait()
-			apply()
+			run()
+
+			for _ = 1, 3 do
+				task.wait()
+				ensureVisible()
+			end
 		end)
 	else
-		apply()
+		run()
 	end
 
 	return true

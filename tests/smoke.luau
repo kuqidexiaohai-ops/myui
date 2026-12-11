@@ -380,6 +380,25 @@ check("通知强调条不能撑爆卡片", function()
 	toast.Close()
 end)
 
+check("通知刷屏不会死循环（上限 4 条）", function()
+	local toasts = {}
+	for index = 1, 8 do
+		toasts[index] = Library:Notify {
+			Title = "T" .. index,
+			Content = "C",
+			Duration = 0,
+		}
+	end
+	assert(Library.Toast ~= nil)
+	local count = 0
+	for _, toast in ipairs(toasts) do
+		if toast and not toast.Closed then
+			count = count + 1
+		end
+	end
+	assert(count <= 4, "同时存在的通知超过上限: " .. tostring(count))
+end)
+
 check("搜索：索引 / 匹配 / 跳转", function()
 	local window = Library:Window { Title = "SearchTest", Size = UDim2.fromOffset(500, 400) }
 	local tabA = window:Tab { Name = "AAA" }

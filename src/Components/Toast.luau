@@ -174,6 +174,13 @@ function Toast.Push(config)
 		end
 		entry.Closed = true
 
+		-- 关键：立刻从 live 移除，不能等 0.2 秒后的销毁回调
+		-- 否则「超过上限就关最旧的」那个 while 循环永远推进不了，会卡死整个游戏
+		local index = table.find(live, entry)
+		if index then
+			table.remove(live, index)
+		end
+
 		Motion.To(card, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(stroke, { Transparency = 1 }, 0.16)
 		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
@@ -184,22 +191,16 @@ function Toast.Push(config)
 			if card and card.Parent then
 				card:Destroy()
 			end
-			local index = table.find(live, entry)
-			if index then
-				table.remove(live, index)
-			end
 		end)
 	end
 
 	entry.Close = close
 
-	-- 超出上限就关掉最旧的
+	-- 超出上限就关掉最旧的（用 table.remove 保证每次循环一定有进展）
 	while #live > MAX_LIVE do
-		local oldest = live[1]
+		local oldest = table.remove(live, 1)
 		if oldest and oldest.Close then
 			oldest.Close()
-		else
-			table.remove(live, 1)
 		end
 	end
 
