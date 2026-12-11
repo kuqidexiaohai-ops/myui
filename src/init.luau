@@ -13,6 +13,7 @@
 
 local Theme = require("./Theme")
 local ThemeManager = require("./Core/ThemeManager")
+local ThemeFactory = require("./Core/ThemeFactory")
 local Tokens = require("./Tokens")
 local Creator = require("./Core/Creator")
 local Env = require("./Core/Env")
@@ -78,6 +79,23 @@ function Library:SetTheme(name)
 	return true
 end
 
+-- 一个颜色 → 整套配色（主题编辑器用的就是它）
+function Library:ApplyBaseColor(color)
+	local isColor = typeof(color) == "Color3"
+		or (type(color) == "table" and color.R ~= nil and color.G ~= nil and color.B ~= nil)
+	if not isColor then
+		return false
+	end
+
+	local palette = ThemeFactory.Build(color)
+	for key, value in pairs(palette) do
+		Theme[key] = value
+	end
+
+	self:RefreshTheme()
+	return true
+end
+
 function Library:RegisterTheme(name, palette)
 	return ThemeManager.Register(name, palette)
 end
@@ -120,54 +138,12 @@ function Library:Watermark(config)
 end
 
 -- ===== 显示 / 隐藏 =====
--- 隐藏后屏幕右侧会出现一个 44×44 的 "UI" 按钮，点它恢复
+-- 收起/展开是窗口标题栏左上角的箭头（Window:SetCollapsed）；
+-- 这里的 SetUIVisible 是把整个界面从屏幕上拿掉，用快捷键恢复。
 Library.UIVisible = true
 Library.ToggleKey = Enum.KeyCode.RightControl
 
-local toggleGui
-local toggleHandle
 local toggleKeyConnection
-
--- 经典风格：屏幕最左侧一个竖长的倒三角把手，点一下收起、再点一下展开
-local function ensureToggleHandle()
-	if toggleGui and toggleGui.Parent then
-		return toggleHandle
-	end
-
-	toggleGui = Creator.New("ScreenGui", {
-		Name = "MyUI_Toggle",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 1002,
-	})
-	toggleGui.Parent = Env.Container()
-
-	toggleHandle = Creator.New("TextButton", {
-		Name = "Handle",
-		Text = "▼",
-		FontFace = Creator.Font(),
-		TextSize = 10,
-		TextColor3 = Theme.TextMuted,
-		TextTransparency = 0,
-		BackgroundColor3 = Theme.TitleBg,
-		BackgroundTransparency = Theme.TitleBgTransparency,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Size = UDim2.fromOffset(20, 46),
-		Position = UDim2.new(0, 0, 0.5, -23),
-		Parent = toggleGui,
-	})
-	Creator.Corner(toggleHandle, Tokens.Radius)
-	Creator.Stroke(toggleHandle, Theme.Border, Theme.BorderTransparency)
-
-	toggleHandle.MouseButton1Click:Connect(function()
-		Library:ToggleUI()
-	end)
-
-	Library.ToggleHandle = toggleHandle
-	return toggleHandle
-end
 
 function Library:SetUIVisible(visible)
 	visible = visible ~= false
@@ -179,10 +155,6 @@ function Library:SetUIVisible(visible)
 		end
 	end
 
-	local handle = ensureToggleHandle()
-	-- ▼ = 点击收起；▲ = 点击展开
-	handle.Text = visible and "▼" or "▲"
-	handle.TextColor3 = visible and Theme.TextMuted or Theme.Text
 	return visible
 end
 
@@ -261,12 +233,6 @@ function Library:Destroy()
 	if toggleKeyConnection then
 		toggleKeyConnection:Disconnect()
 		toggleKeyConnection = nil
-	end
-	if toggleGui then
-		toggleGui:Destroy()
-		toggleGui = nil
-		toggleHandle = nil
-		Library.ToggleHandle = nil
 	end
 
 	Toast.Destroy()

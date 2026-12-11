@@ -527,12 +527,10 @@ check("主题编辑器", function()
 
 	assert(editor:Build(tab) == editor, "Build 返回值不对")
 
-	local before = Library.Theme.Accent
-	assert(editor:SetToken("Accent", Color3.fromRGB(255, 0, 0)), "设置失败")
+	assert(editor:SetBaseColor(Color3.fromRGB(255, 0, 0)), "设置失败")
 	assert(Library.Theme.Accent.R > 0.9, "调色板没被改写")
-	assert(editor:GetToken("Accent").R > 0.9, "读取不对")
 
-	editor:SetToken("Accent", before)
+	editor:Reset()
 	window:Destroy()
 end)
 
@@ -581,18 +579,34 @@ check("多选下拉不再有方块标记", function()
 	window:Destroy()
 end)
 
-check("隐藏界面的左侧三角把手", function()
-	local window = Library:Window { Title = "Handle", Size = UDim2.fromOffset(500, 400) }
+check("窗口收起 / 展开（只留标题栏）", function()
+	local window = Library:Window { Title = "Collapse", Size = UDim2.fromOffset(600, 420) }
+	local fullHeight = window.Root.Size.Y.Offset
 
-	assert(Library:SetUIVisible(true) == true)
-	assert(Library.ToggleHandle ~= nil, "把手没创建")
-	assert(Library.ToggleHandle.Text == "▼", "显示时应该是倒三角")
+	window:SetCollapsed(true)
+	assert(window.Root.Size.Y.Offset == Library.Tokens.TitleHeight + 1, "收起后高度不对: " .. tostring(window.Root.Size.Y.Offset))
+	assert(window.TabBar.Visible == false, "收起后侧栏应该隐藏")
+	assert(window.Content.Visible == false, "收起后内容应该隐藏")
+	assert(window.CollapseButton.Text == "▶", "收起后箭头方向不对")
 
-	assert(Library:SetUIVisible(false) == false)
-	assert(window.Root.Visible == false, "窗口没隐藏")
-	assert(Library.ToggleHandle.Text == "▲", "隐藏时应该朝上")
+	window:SetCollapsed(false)
+	assert(window.Root.Size.Y.Offset == fullHeight, "展开后高度没恢复")
+	assert(window.TabBar.Visible == true, "展开后侧栏没恢复")
+	assert(window.CollapseButton.Text == "▼", "展开后箭头方向不对")
 
-	assert(Library:SetUIVisible(true) == true)
+	window:Destroy()
+end)
+
+check("一个颜色改全局", function()
+	local window = Library:Window { Title = "ColorGlobal", Size = UDim2.fromOffset(520, 400) }
+	local before = Library.Theme.Accent
+
+	assert(Library:ApplyBaseColor(Color3.fromRGB(255, 0, 0)), "应用失败")
+	assert(Library.Theme.Accent.R > 0.9, "强调色没跟着变")
+	assert(Library.Theme.Bg.R > Library.Theme.Bg.B, "背景没跟着色相走")
+
+	Library:SetTheme("Dark")
+	assert(Library.Theme.Accent == before, "还原预设失败")
 	window:Destroy()
 end)
 

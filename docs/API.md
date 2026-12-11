@@ -7,19 +7,32 @@
 
 ## 通知 / 水印
 
-### 显示 / 隐藏整个界面
+### 收起 / 展开窗口
 
-屏幕**最左侧**有一个竖长的倒三角把手：`▼` 点一下收起、`▲` 点一下展开（经典悬浮标签样式）。
+标题栏**左上角有个 ▼**：
+
+| 状态 | 效果 |
+|---|---|
+| 展开 | 完整窗口（侧栏 + 内容） |
+| 收起 | 只留标题栏那一行（标题 + 搜索 + 按钮），▼ 变成 ▶ |
 
 ```lua
-Library:SetUIVisible(false)          -- 隐藏（把手变成 ▲）
-Library:SetUIVisible(true)           -- 显示（把手变成 ▼）
-Library:ToggleUI()                   -- 切换
-Library:SetToggleKey(Enum.KeyCode.RightControl)   -- 改快捷键（默认 RightControl）
+Window:SetCollapsed(true)
+Window:SetCollapsed(false)
+Window:ToggleCollapsed()
 ```
 
-> 快捷键只在没有输入框聚焦时生效。窗口标题栏的 × 是**销毁**，隐藏请用上面的方式。
-> 单个窗口的最小化键另外由 `Window { MinimizeKey = ... }` 控制。
+### 隐藏整个界面（快捷键）
+
+```lua
+Library:SetUIVisible(false)          -- 从屏幕上拿掉
+Library:SetUIVisible(true)           -- 放回来
+Library:ToggleUI()
+Library:SetToggleKey(Enum.KeyCode.RightControl)   -- 默认 RightControl
+```
+
+> 收起是「窗口变矮」，隐藏是「整个界面消失」，两者互不影响。
+> 标题栏的 × 是**销毁**，隐藏请用上面的方式。
 
 ```lua
 Library:Notify {
@@ -243,29 +256,31 @@ Tab TabActive Separator Scrollbar`（完整清单见 `src/Themes/Dark.luau`）�
 
 > 新主题**必须提供与 Dark 相同的键**，否则切过去会有属性残留。
 
-### 主题编辑器（一体化调色）
+### 主题编辑器（一个颜色定全局）
 
 ```lua
 local ThemeTab = Window:Tab { Name = "Theme" }
 Library.ThemeEditor:Build(ThemeTab)
 ```
 
-不是一屏摆一堆色块，而是三步：
+只有一个调色框：**选什么颜色，整个 UI 就跟着走**。
 
-| 步骤 | 控件 |
+内部由 `Core/ThemeFactory` 用这一个颜色的色相推导出整套配色：
+
+| 推导项 | 规则 |
 |---|---|
-| ① 选要改哪一项 | 「编辑项目」下拉（14 个色 token，可搜索） |
-| ② 改颜色 | 一个调色框（色块 → 饱和度/明度 + 色相条），拖动时全界面实时变色 |
-| ③ 保存 | 填「主题名称」→ 保存为自定义主题 |
+| 强调色 | 原色 |
+| 窗口底 / 浮层 / 标题栏 | 同色相、低饱和、深色 |
+| 标题栏（聚焦）/ Tab（选中） | 同色相、中明度 |
+| 边框 / 分隔线 | 同色相、低饱和、中性灰阶 |
+| 文字 | 保持中性灰白，避免染色影响可读性 |
 
-另外两个按钮：**还原为当前预设**、**导出为 Lua 代码**（控制台输出可直接贴进 `src/Themes/`）。
+另外两个按钮：**保存为自定义主题**（填名字）、**还原默认**、**导出为 Lua 代码**。
 
 代码调用：
 
 ```lua
-Library.ThemeEditor:SetToken("Accent", Color3.fromRGB(255, 120, 90))
-Library.ThemeEditor:GetToken("Accent")
-Library.ThemeEditor:Reset()
+Library:ApplyBaseColor(Color3.fromRGB(120, 180, 255))
 ```
 
 ---

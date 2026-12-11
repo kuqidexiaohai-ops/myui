@@ -143,7 +143,7 @@ end)
 local ThemeTab = Window:Tab { Name = "Theme" }
 
 ThemeTab:Paragraph {
-	Text = "① 先选「编辑项目」 ② 用下面的调色框改颜色（界面实时变色） ③ 填个名字保存成主题。",
+	Text = "选一个颜色，整个界面会跟着它变（深色底、标题栏、Tab、边框都会自动推导）。满意后填名字保存。",
 }
 
 Library.ThemeEditor:Build(ThemeTab)
@@ -203,7 +203,14 @@ Interface:Keybind {
 }
 
 Interface:Button {
-	Text = "隐藏界面（右侧 UI 按钮恢复）",
+	Text = "收起 / 展开窗口",
+	Callback = function()
+		Window:ToggleCollapsed()
+	end,
+}
+
+Interface:Button {
+	Text = "隐藏界面（按 RightControl 恢复）",
 	Callback = function()
 		Library:SetUIVisible(false)
 	end,

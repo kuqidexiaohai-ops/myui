@@ -93,10 +93,30 @@ function Window.new(config)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(Tokens.Padding, 0),
-		Size = UDim2.new(1, -200, 1, 0),
+		Position = UDim2.fromOffset(24, 0),
+		Size = UDim2.new(1, -220, 1, 0),
 		Parent = self.TitleBar,
 	})
+
+	-- 左上角收起/展开：收起后只留标题+搜索这一行
+	self.Collapsed = false
+	self.CollapseButton = Creator.New("TextButton", {
+		Name = "Collapse",
+		Text = "▼",
+		FontFace = Creator.Font(),
+		TextSize = 9,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = Theme.TextMutedTransparency,
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(18, Tokens.TitleHeight),
+		Position = UDim2.fromOffset(3, 0),
+		Parent = self.TitleBar,
+	})
+	self._reg:Connect(self.CollapseButton.MouseButton1Click, function()
+		self:ToggleCollapsed()
+	end)
 
 	self.CloseButton = Creator.New("TextButton", {
 		Name = "Close",
@@ -327,6 +347,7 @@ function Window.new(config)
 		self.Title.TextColor3 = Theme.Text
 		self.Title.TextTransparency = Theme.TextTransparency
 		self.CloseButton.TextColor3 = Theme.TextMuted
+		self.CollapseButton.TextColor3 = Theme.TextMuted
 		self.Separator.BackgroundColor3 = Theme.Separator
 		self.Separator.BackgroundTransparency = Theme.SeparatorTransparency
 		self.Content.ScrollBarImageColor3 = Theme.Scrollbar
@@ -370,8 +391,42 @@ function Window:RefreshTheme()	if self.Destroyed then
 	end
 end
 
-function Window:SetFocused(focused, force)
-	if self.Focused == focused and not force then
+-- 收起 / 展开：只保留标题栏（搜索框那一行）
+function Window:SetCollapsed(value, force)
+	if self.Collapsed == value and not force then
+		return
+	end
+	self.Collapsed = value
+
+	if value then
+		self._expandedSize = self.Root.Size
+		self.Root.Size = UDim2.fromOffset(self.Root.Size.X.Offset, Tokens.TitleHeight + 1)
+		self.TabBar.Visible = false
+		self.TabBarLine.Visible = false
+		self.Content.Visible = false
+		self.ResizeHandle.Visible = false
+		self.ResizeCornerH.Visible = false
+		self.ResizeCornerV.Visible = false
+		self.CollapseButton.Text = "▶"
+	else
+		if self._expandedSize then
+			self.Root.Size = self._expandedSize
+		end
+		self.TabBar.Visible = true
+		self.TabBarLine.Visible = true
+		self.Content.Visible = true
+		self.ResizeHandle.Visible = true
+		self.ResizeCornerH.Visible = true
+		self.ResizeCornerV.Visible = true
+		self.CollapseButton.Text = "▼"
+	end
+end
+
+function Window:ToggleCollapsed()
+	self:SetCollapsed(not self.Collapsed)
+end
+
+function Window:SetFocused(focused, force)	if self.Focused == focused and not force then
 		return
 	end
 	self.Focused = focused

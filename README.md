@@ -1,4 +1,4 @@
-# MyUI v0.15
+# MyUI v0.16
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -11,15 +11,15 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**142.6 KB**，单文件 |
-| 模块 | 34 个（`src/` 下，可读可改） |
+| 产物 | `dist/MyUI.luau`，**143.6 KB**，单文件 |
+| 模块 | 35 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
 | 控件 | Toggle、Slider、**Dropdown**（虚拟化+搜索+多选）、Button、Input、Keybind、Colorpicker、**Paragraph**、**Divider** |
 | 框架层 | **State** 状态层、**Options** 代理、**SaveManager** 存档、**Safe** 回调保护 |
 | 反馈 | **Notify / Toast**（右上角卡片）、**Watermark**（FPS/Ping，可拖动） |
 | 查找 | **设置搜索**（Ctrl+F，跳到对应控件并高亮） |
-| 窗口 | **右下角拖拽缩放**、**位置/尺寸随配置存档**、Tab 懒加载、**左侧倒三角收起/展开**（或 RightControl） |
-| 主题 | **热切换**（Dark / Light / 自定义）+ **一体化调色**（选项目 → 一个调色框 → 保存） |
+| 窗口 | **标题栏 ▼ 收起/展开**、**右下角拖拽缩放**、**位置/尺寸随配置存档**、Tab 懒加载、RightControl 隐藏 |
+| 主题 | **热切换** + **一个调色框定全局**（由基色自动推导整套配色） |
 | 体验 | **左侧竖排 Tab 侧栏**、左侧强调条、手机端行高与隐藏按钮 |
 | 未实现 | 窗口缩放、Tab 懒加载 |
 
