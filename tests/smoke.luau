@@ -539,6 +539,22 @@ check("Tab 不再有额外竖条", function()
 	window:Destroy()
 end)
 
+check("主题编辑器", function()
+	local window = Library:Window { Title = "ThemeEdit", Size = UDim2.fromOffset(520, 420) }
+	local tab = window:Tab { Name = "Theme" }
+	local editor = Library.ThemeEditor
+
+	assert(editor:Build(tab) == editor, "Build 返回值不对")
+
+	local before = Library.Theme.Accent
+	assert(editor:SetToken("Accent", Color3.fromRGB(255, 0, 0)), "设置失败")
+	assert(Library.Theme.Accent.R > 0.9, "调色板没被改写")
+	assert(editor:GetToken("Accent").R > 0.9, "读取不对")
+
+	editor:SetToken("Accent", before)
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

@@ -239,6 +239,29 @@ Tab TabActive Separator Scrollbar`（完整清单见 `src/Themes/Dark.luau`）�
 
 > 新主题**必须提供与 Dark 相同的键**，否则切过去会有属性残留。
 
+### 主题编辑器（可视化改色）
+
+```lua
+local ThemeTab = Window:Tab { Name = "Theme" }
+Library.ThemeEditor:Build(ThemeTab)
+```
+
+生成一整套色块：拖动即时改全界面颜色，另有三个按钮：
+
+| 按钮 | 作用 |
+|---|---|
+| 保存为自定义主题 | 把当前颜色存成 `Custom` 主题，之后可以用 `SetTheme("Custom")` |
+| 还原为当前预设 | 丢弃改动，回到当前预设（Dark / Light） |
+| 导出为 Lua 代码 | 控制台打印一段 `return { ... }`，可直接贴进 `src/Themes/` |
+
+也可以代码调用：
+
+```lua
+Library.ThemeEditor:SetToken("Accent", Color3.fromRGB(255, 120, 90))
+Library.ThemeEditor:GetToken("Accent")
+Library.ThemeEditor:Reset()
+```
+
 ---
 
 ## 存档

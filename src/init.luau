@@ -22,6 +22,7 @@ local Device = require("./Core/Device")
 local Window = require("./Components/Window")
 local Toast = require("./Components/Toast")
 local SaveManager = require("./Addons/SaveManager")
+local ThemeEditor = require("./Addons/ThemeEditor")
 local Watermark = require("./Addons/Watermark")
 local Version = require("./Version")
 
@@ -61,15 +62,19 @@ end
 
 -- ===== 主题 =====
 -- 热切换：原地改写 palette → 通知每个窗口重新应用颜色（不重建 UI、不丢状态）
+function Library:RefreshTheme()
+	for _, window in ipairs(self.Windows) do
+		window:RefreshTheme()
+	end
+	Toast.RefreshTheme()
+end
+
 function Library:SetTheme(name)
 	local ok, err = ThemeManager.Apply(name)
 	if not ok then
 		return false, err
 	end
-	for _, window in ipairs(self.Windows) do
-		window:RefreshTheme()
-	end
-	Toast.RefreshTheme()
+	self:RefreshTheme()
 	return true
 end
 
@@ -264,5 +269,6 @@ function Library:Destroy()
 end
 
 Library.SaveManager = SaveManager.new(Library)
+Library.ThemeEditor = ThemeEditor.new(Library)
 
 return Library

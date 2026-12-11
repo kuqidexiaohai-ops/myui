@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.12.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 14:56 UTC
-    模块数量: 33
+    MyUI v0.13.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 14:57 UTC
+    模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -37,19 +37,20 @@ __M[1] = function() --[[ init ]]
       Safe         用户回调统一保护（出错不会炸 UI）
 ]]
 
-local Theme = __require(29)
-local ThemeManager = __require(19)
-local Tokens = __require(32)
-local Creator = __require(11)
-local Env = __require(13)
-local State = __require(18)
-local Safe = __require(16)
-local Device = __require(12)
-local Window = __require(10)
-local Toast = __require(9)
+local Theme = __require(30)
+local ThemeManager = __require(20)
+local Tokens = __require(33)
+local Creator = __require(12)
+local Env = __require(14)
+local State = __require(19)
+local Safe = __require(17)
+local Device = __require(13)
+local Window = __require(11)
+local Toast = __require(10)
 local SaveManager = __require(2)
-local Watermark = __require(3)
-local Version = __require(33)
+local ThemeEditor = __require(3)
+local Watermark = __require(4)
+local Version = __require(34)
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -87,15 +88,19 @@ end
 
 -- ===== 主题 =====
 -- 热切换：原地改写 palette → 通知每个窗口重新应用颜色（不重建 UI、不丢状态）
+function Library:RefreshTheme()
+	for _, window in ipairs(self.Windows) do
+		window:RefreshTheme()
+	end
+	Toast.RefreshTheme()
+end
+
 function Library:SetTheme(name)
 	local ok, err = ThemeManager.Apply(name)
 	if not ok then
 		return false, err
 	end
-	for _, window in ipairs(self.Windows) do
-		window:RefreshTheme()
-	end
-	Toast.RefreshTheme()
+	self:RefreshTheme()
 	return true
 end
 
@@ -290,6 +295,7 @@ function Library:Destroy()
 end
 
 Library.SaveManager = SaveManager.new(Library)
+Library.ThemeEditor = ThemeEditor.new(Library)
 
 return Library
 end
@@ -309,8 +315,8 @@ __M[2] = function() --[[ Addons/SaveManager ]]
         Library.SaveManager:LoadAutoload()
 ]]
 
-local Env = __require(13)
-local Serializer = __require(17)
+local Env = __require(14)
+local Serializer = __require(18)
 
 local SaveManager = {}
 SaveManager.__index = SaveManager
@@ -610,7 +616,136 @@ end
 return SaveManager
 end
 
-__M[3] = function() --[[ Addons/Watermark ]]
+__M[3] = function() --[[ Addons/ThemeEditor ]]
+--!nocheck
+--[[
+    ThemeEditor · 可视化改色
+    把常用色 token 变成 Colorpicker，拖动即可实时看到整个界面变色；
+    可以保存成自定义主题，或导出成 Lua 代码贴到 Themes/ 里。
+]]
+
+local Theme = __require(30)
+
+local ThemeEditor = {}
+ThemeEditor.__index = ThemeEditor
+
+-- 想加更多可编辑项，往这里加就行（键名必须和 Themes/Dark.luau 一致）
+local TOKENS = {
+	{ Key = "Bg", Text = "窗口底色" },
+	{ Key = "Border", Text = "边框" },
+	{ Key = "TitleBg", Text = "标题栏" },
+	{ Key = "TitleBgActive", Text = "标题栏（聚焦）" },
+	{ Key = "Panel", Text = "浮层底色" },
+	{ Key = "Text", Text = "主文字" },
+	{ Key = "TextMuted", Text = "次要文字" },
+	{ Key = "Accent", Text = "强调色" },
+	{ Key = "AccentDim", Text = "强调色（暗）" },
+	{ Key = "Tab", Text = "Tab 底色" },
+	{ Key = "TabActive", Text = "Tab 选中" },
+	{ Key = "RowHover", Text = "行悬停" },
+	{ Key = "Separator", Text = "分隔线" },
+	{ Key = "Scrollbar", Text = "滚动条" },
+}
+
+local function toRGB(color)
+	return math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5)
+end
+
+function ThemeEditor.new(library)
+	return setmetatable({
+		Library = library,
+		Pickers = {},
+	}, ThemeEditor)
+end
+
+local function isColor(value)
+	if typeof(value) == "Color3" then
+		return true
+	end
+	return type(value) == "table" and value.R ~= nil and value.G ~= nil and value.B ~= nil
+end
+
+function ThemeEditor:SetToken(key, color)
+	if type(key) ~= "string" or not isColor(color) then
+		return false
+	end
+
+	Theme[key] = color
+
+	if type(self.Library.RefreshTheme) == "function" then
+		self.Library:RefreshTheme()
+	end
+
+	return true
+end
+
+function ThemeEditor:GetToken(key)
+	return Theme[key]
+end
+
+function ThemeEditor:Reset()
+	self.Library:SetTheme(self.Library:GetTheme())
+	return true
+end
+
+function ThemeEditor:Build(tab)
+	local section = tab:Section("主题颜色")
+
+	for _, token in ipairs(TOKENS) do
+		local picker = section:Colorpicker {
+			Text = token.Text,
+			Default = Theme[token.Key],
+			Callback = function(color)
+				self:SetToken(token.Key, color)
+			end,
+		}
+		self.Pickers[token.Key] = picker
+	end
+
+	section:Button {
+		Text = "保存为自定义主题",
+		Callback = function()
+			local copy = {}
+			for key, value in pairs(Theme) do
+				copy[key] = value
+			end
+			self.Library:RegisterTheme("Custom", copy)
+			self.Library:SetTheme("Custom")
+			print("[MyUI] 已保存为自定义主题 Custom")
+		end,
+	}
+
+	section:Button {
+		Text = "还原为当前预设",
+		Callback = function()
+			self:Reset()
+			print("[MyUI] 已还原")
+		end,
+	}
+
+	section:Button {
+		Text = "导出为 Lua 代码",
+		Callback = function()
+			local lines = { "return {" }
+			for _, token in ipairs(TOKENS) do
+				local color = Theme[token.Key]
+				local r, g, b = toRGB(color)
+				table.insert(lines, string.format("\t%s = Color3.fromRGB(%d, %d, %d),", token.Key, r, g, b))
+			end
+			table.insert(lines, "}")
+			print("----- 把下面这段贴到 src/Themes/ 里 -----")
+			print(table.concat(lines, "\n"))
+			print("---------------------------------------")
+		end,
+	}
+
+	return self
+end
+
+return ThemeEditor
+end
+
+__M[4] = function() --[[ Addons/Watermark ]]
 --!nocheck
 --[[
     Watermark · 角落信息条（FPS / Ping / 版本 / 用户名），可拖动
@@ -620,10 +755,10 @@ __M[3] = function() --[[ Addons/Watermark ]]
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local Env = __require(13)
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Env = __require(14)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Watermark = {}
 
@@ -812,16 +947,16 @@ end
 return Watermark
 end
 
-__M[4] = function() --[[ Components/Backdrop ]]
+__M[5] = function() --[[ Components/Backdrop ]]
 --!nocheck
 --[[
     Backdrop · 窗口底板（A 风格：纯色 + 1px 描边 + 直角）
     返回 { Frame, Stroke }，方便主题热切换时改颜色。
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(config)
 	local frame = Creator.New("Frame", {
@@ -842,7 +977,7 @@ return function(config)
 end
 end
 
-__M[5] = function() --[[ Components/Card ]]
+__M[6] = function() --[[ Components/Card ]]
 --!nocheck
 --[[
     Card · 一行设置的壳
@@ -851,11 +986,11 @@ __M[5] = function() --[[ Components/Card ]]
     └──────────────────────────────────────────────┘
 ]]
 
-local Creator = __require(11)
-local Device = __require(12)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(parent, config, registry, library, window)
 	local padding = Device.Padding()
@@ -937,7 +1072,7 @@ return function(parent, config, registry, library, window)
 end
 end
 
-__M[6] = function() --[[ Components/Search ]]
+__M[7] = function() --[[ Components/Search ]]
 --!nocheck
 --[[
     Search · 设置搜索（标题栏搜索框 + 结果面板）
@@ -954,12 +1089,12 @@ __M[6] = function() --[[ Components/Search ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Device = __require(12)
-local Env = __require(13)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Env = __require(14)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local PANEL_WIDTH = 260
 local ROW_HEIGHT = 26
@@ -1408,7 +1543,7 @@ return function(window)
 end
 end
 
-__M[7] = function() --[[ Components/Section ]]
+__M[8] = function() --[[ Components/Section ]]
 --!nocheck
 --[[
     Section · 分组（一个标题 + 一串 Card）
@@ -1417,9 +1552,9 @@ __M[7] = function() --[[ Components/Section ]]
         sec:Toggle{ Text = "Enabled" }
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Section = {}
 Section.__index = Section
@@ -1492,72 +1627,72 @@ function Section:_index(config, frame)
 end
 
 function Section:Card(config)
-	local Card = __require(5)
+	local Card = __require(6)
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
 end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	local element = __require(28)(card, config)
+	local element = __require(29)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	local element = __require(27)(card, config)
+	local element = __require(28)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	local element = __require(23)(card, config)
+	local element = __require(24)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Input(config)
 	local card = self:Card(config)
-	local element = __require(24)(card, config)
+	local element = __require(25)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Keybind(config)
 	local card = self:Card(config)
-	local element = __require(25)(card, config)
+	local element = __require(26)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Colorpicker(config)
 	local card = self:Card(config)
-	local element = __require(21)(card, config)
+	local element = __require(22)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Button(config)
-	local button = __require(20)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local button = __require(21)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, button.Frame)
 	return button
 end
 
 function Section:Paragraph(config)
-	local paragraph = __require(26)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local paragraph = __require(27)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, paragraph.Frame)
 	return paragraph
 end
 
 function Section:Divider()
-	return __require(22)(self.Body, self.Tab.Window, self.Tab.Window._reg)
+	return __require(23)(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
 return Section
 end
 
-__M[8] = function() --[[ Components/Tab ]]
+__M[9] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
     Tab · 侧边栏标签页（竖排）
@@ -1565,11 +1700,11 @@ __M[8] = function() --[[ Components/Tab ]]
     容器：右侧内容区里的一个 Frame，只在选中时可见
 ]]
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
-local Section = __require(7)
+local Creator = __require(12)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
+local Section = __require(8)
 
 local Tab = {}
 Tab.__index = Tab
@@ -1688,7 +1823,7 @@ function Tab:_buildLazy()
 			record.Built = true
 			local section = Section.new(self, record.Title)
 			if type(record.Builder) == "function" then
-				__require(16).Call(record.Builder, section)
+				__require(17).Call(record.Builder, section)
 			end
 		end
 	end
@@ -1740,7 +1875,7 @@ end
 return Tab
 end
 
-__M[9] = function() --[[ Components/Toast ]]
+__M[10] = function() --[[ Components/Toast ]]
 --!nocheck
 --[[
     Toast · 右上角的通知卡片
@@ -1752,11 +1887,11 @@ __M[9] = function() --[[ Components/Toast ]]
     之前会导致卡片被撑成整屏高。这里用普通 Frame + 逐属性淡入。
 ]]
 
-local Env = __require(13)
-local Creator = __require(11)
-local Motion = __require(14)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Env = __require(14)
+local Creator = __require(12)
+local Motion = __require(15)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local Toast = {}
 
@@ -2031,7 +2166,7 @@ end
 return Toast
 end
 
-__M[10] = function() --[[ Components/Window ]]
+__M[11] = function() --[[ Components/Window ]]
 --!nocheck
 --[[
     Window · 窗口主体
@@ -2047,16 +2182,16 @@ __M[10] = function() --[[ Components/Window ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Device = __require(12)
-local Env = __require(13)
-local Motion = __require(14)
-local Registry = __require(15)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
-local Backdrop = __require(4)
-local Tab = __require(8)
+local Creator = __require(12)
+local Device = __require(13)
+local Env = __require(14)
+local Motion = __require(15)
+local Registry = __require(16)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
+local Backdrop = __require(5)
+local Tab = __require(9)
 
 local Window = {}
 Window.__index = Window
@@ -2304,7 +2439,7 @@ function Window.new(config)
 	})
 
 	-- ===== 搜索（标题栏输入框 + 结果面板）=====
-	self.SearchUI = __require(6)(self)
+	self.SearchUI = __require(7)(self)
 
 	-- ===== 手机端恢复按钮 =====
 	if Device.IsMobile() then
@@ -2765,7 +2900,7 @@ end
 return Window
 end
 
-__M[11] = function() --[[ Core/Creator ]]
+__M[12] = function() --[[ Core/Creator ]]
 --!nocheck
 --[[
     Creator · 实例工厂
@@ -2773,7 +2908,7 @@ __M[11] = function() --[[ Core/Creator ]]
     颜色在创建时就定好，不做全局重刷（那一套是它卡顿的根源）。
 ]]
 
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Creator = {}
 
@@ -2856,8 +2991,8 @@ end
 function Creator.Separator(parent)
 	return Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = __require(29).Separator,
-		BackgroundTransparency = __require(29).SeparatorTransparency,
+		BackgroundColor3 = __require(30).Separator,
+		BackgroundTransparency = __require(30).SeparatorTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -2866,7 +3001,7 @@ end
 return Creator
 end
 
-__M[12] = function() --[[ Core/Device ]]
+__M[13] = function() --[[ Core/Device ]]
 --!nocheck
 --[[
     Device · 设备与尺寸适配
@@ -2875,7 +3010,7 @@ __M[12] = function() --[[ Core/Device ]]
 ]]
 
 local UserInputService = game:GetService("UserInputService")
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Device = {}
 
@@ -2924,7 +3059,7 @@ end
 return Device
 end
 
-__M[13] = function() --[[ Core/Env ]]
+__M[14] = function() --[[ Core/Env ]]
 --!nocheck
 --[[
     Env · 执行器能力探测（整个库里唯一允许出现 gethui 的地方）
@@ -2981,7 +3116,7 @@ end
 return Env
 end
 
-__M[14] = function() --[[ Core/Motion ]]
+__M[15] = function() --[[ Core/Motion ]]
 --!nocheck
 --[[
     Motion · 动效（v0.1 先用 TweenService，够用且零依赖）
@@ -2990,7 +3125,7 @@ __M[14] = function() --[[ Core/Motion ]]
 ]]
 
 local TweenService = game:GetService("TweenService")
-local Tokens = __require(32)
+local Tokens = __require(33)
 
 local Motion = {}
 
@@ -3015,7 +3150,7 @@ end
 return Motion
 end
 
-__M[15] = function() --[[ Core/Registry ]]
+__M[16] = function() --[[ Core/Registry ]]
 --!nocheck
 --[[
     Registry · 生命周期登记表
@@ -3071,7 +3206,7 @@ end
 return Registry
 end
 
-__M[16] = function() --[[ Core/Safe ]]
+__M[17] = function() --[[ Core/Safe ]]
 --!nocheck
 --[[
     Safe · 回调保护
@@ -3130,7 +3265,7 @@ end
 return Safe
 end
 
-__M[17] = function() --[[ Core/Serializer ]]
+__M[18] = function() --[[ Core/Serializer ]]
 --!nocheck
 --[[
     Serializer · 把存档表变成 Lua 字面量，再还原
@@ -3221,7 +3356,7 @@ end
 return Serializer
 end
 
-__M[18] = function() --[[ Core/State ]]
+__M[19] = function() --[[ Core/State ]]
 --!nocheck
 --[[
     State · 状态层（框架的最后一根梁）
@@ -3243,7 +3378,7 @@ __M[18] = function() --[[ Core/State ]]
       Save       是否参与存档（匿名控件设 false）
 ]]
 
-local Safe = __require(16)
+local Safe = __require(17)
 
 local State = {}
 State.__index = State
@@ -3438,7 +3573,7 @@ end
 return State
 end
 
-__M[19] = function() --[[ Core/ThemeManager ]]
+__M[20] = function() --[[ Core/ThemeManager ]]
 --!nocheck
 --[[
     ThemeManager · 主题注册与切换（热切换的关键）
@@ -3448,8 +3583,8 @@ __M[19] = function() --[[ Core/ThemeManager ]]
     所以不需要重建 UI，也不会丢状态。
 ]]
 
-local Dark = __require(30)
-local Light = __require(31)
+local Dark = __require(31)
+local Light = __require(32)
 
 local ThemeManager = {
 	palette = {},
@@ -3506,19 +3641,19 @@ ThemeManager.Apply("Dark")
 return ThemeManager
 end
 
-__M[20] = function() --[[ Elements/Button ]]
+__M[21] = function() --[[ Elements/Button ]]
 --!nocheck
 --[[
     Button · 按钮（整行）
     和 Card 不同：它自己就是一行，文字居中。
 ]]
 
-local Creator = __require(11)
-local Device = __require(12)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Device = __require(13)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(parent, config, registry, window)
 	local button = { Type = "Button" }
@@ -3579,7 +3714,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[21] = function() --[[ Elements/Colorpicker ]]
+__M[22] = function() --[[ Elements/Colorpicker ]]
 --!nocheck
 --[[
     Colorpicker · 取色器
@@ -3590,10 +3725,10 @@ __M[21] = function() --[[ Elements/Colorpicker ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local PANEL_WIDTH = 176
 local PANEL_HEIGHT = 148
@@ -4054,12 +4189,12 @@ return function(card, config)
 end
 end
 
-__M[22] = function() --[[ Elements/Divider ]]
+__M[23] = function() --[[ Elements/Divider ]]
 --!nocheck
 -- 分隔线：一条 1px 的横线，用来在长面板里分段
 
-local Creator = __require(11)
-local Theme = __require(29)
+local Creator = __require(12)
+local Theme = __require(30)
 
 return function(parent, window, registry)
 	local line = Creator.New("Frame", {
@@ -4087,7 +4222,7 @@ return function(parent, window, registry)
 end
 end
 
-__M[23] = function() --[[ Elements/Dropdown ]]
+__M[24] = function() --[[ Elements/Dropdown ]]
 --!nocheck
 --[[
     Dropdown · 下拉框（虚拟列表 + 搜索 + 单选/多选）
@@ -4103,11 +4238,11 @@ __M[23] = function() --[[ Elements/Dropdown ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 local ROW_HEIGHT = 26
 local MAX_PANEL_HEIGHT = 260
@@ -4792,17 +4927,17 @@ return function(card, config)
 end
 end
 
-__M[24] = function() --[[ Elements/Input ]]
+__M[25] = function() --[[ Elements/Input ]]
 --!nocheck
 --[[
     Input · 文本输入
     可选：Numeric（只允许数字和 . -）、MaxLength、Finished（只在回车/失焦时触发回调）
 ]]
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -4909,7 +5044,7 @@ return function(card, config)
 end
 end
 
-__M[25] = function() --[[ Elements/Keybind ]]
+__M[26] = function() --[[ Elements/Keybind ]]
 --!nocheck
 --[[
     Keybind · 按键绑定
@@ -4922,11 +5057,11 @@ __M[25] = function() --[[ Elements/Keybind ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -5144,15 +5279,15 @@ return function(card, config)
 end
 end
 
-__M[26] = function() --[[ Elements/Paragraph ]]
+__M[27] = function() --[[ Elements/Paragraph ]]
 --!nocheck
 --[[
     Paragraph · 多行说明文字（不是一行设置，所以没有右侧控件槽）
 ]]
 
-local Creator = __require(11)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(parent, config, registry, window)
 	local frame = Creator.New("Frame", {
@@ -5210,7 +5345,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[27] = function() --[[ Elements/Slider ]]
+__M[28] = function() --[[ Elements/Slider ]]
 --!nocheck
 --[[
     Slider · 滑块
@@ -5219,10 +5354,10 @@ __M[27] = function() --[[ Elements/Slider ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(11)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -5396,18 +5531,18 @@ return function(card, config)
 end
 end
 
-__M[28] = function() --[[ Elements/Toggle ]]
+__M[29] = function() --[[ Elements/Toggle ]]
 --!nocheck
 --[[
     Toggle · 开关
     值存在 Library.State 里，控件本身只负责画。
 ]]
 
-local Creator = __require(11)
-local Motion = __require(14)
-local Safe = __require(16)
-local Theme = __require(29)
-local Tokens = __require(32)
+local Creator = __require(12)
+local Motion = __require(15)
+local Safe = __require(17)
+local Theme = __require(30)
+local Tokens = __require(33)
 
 return function(card, config)
 	local state = card.Library.State
@@ -5518,14 +5653,14 @@ return function(card, config)
 end
 end
 
-__M[29] = function() --[[ Theme ]]
+__M[30] = function() --[[ Theme ]]
 --!nocheck
 -- Theme · 当前生效的调色板（一张会被原地改写的表）
 -- 组件只读这里；切换主题走 ThemeManager，不要直接改这张表。
-return __require(19).palette
+return __require(20).palette
 end
 
-__M[30] = function() --[[ Themes/Dark ]]
+__M[31] = function() --[[ Themes/Dark ]]
 --!nocheck
 -- 深色主题（Iris / Dear ImGui 默认深色，MIT © Michael-48 / SirMallard）
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
@@ -5580,7 +5715,7 @@ return {
 }
 end
 
-__M[31] = function() --[[ Themes/Light ]]
+__M[32] = function() --[[ Themes/Light ]]
 --!nocheck
 -- 浅色主题（Iris / Dear ImGui 默认浅色）
 -- 键名必须和 Dark 完全一致，否则切换时会有属性残留。
@@ -5627,7 +5762,7 @@ return {
 }
 end
 
-__M[32] = function() --[[ Tokens ]]
+__M[33] = function() --[[ Tokens ]]
 --!nocheck
 --[[
     Tokens · 尺寸与动效常量（跟颜色无关，改风格改这里）
@@ -5660,10 +5795,10 @@ return {
 }
 end
 
-__M[33] = function() --[[ Version ]]
+__M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.12.0"
+return "0.13.0"
 end
 
 return __require(1)

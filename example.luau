@@ -139,7 +139,16 @@ Heavy:LazySection("50 个开关", function(section)
 	end
 end)
 
--- ===== Tab 4：Settings（主题 + 存档）=====
+-- ===== Tab 4：Theme（可视化改色）=====
+local ThemeTab = Window:Tab { Name = "Theme" }
+
+ThemeTab:Paragraph {
+	Text = "拖动下面的色块会立刻改整个界面的颜色。满意后点「保存为自定义主题」。",
+}
+
+Library.ThemeEditor:Build(ThemeTab)
+
+-- ===== Tab 5：Settings（存档）=====
 local Settings = Window:Tab { Name = "Settings" }
 
 local Appearance = Settings:Section("Appearance")
