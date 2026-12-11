@@ -15,7 +15,7 @@ return {
 	TitleBgActive = Color3.fromRGB(41, 74, 122),
 	TitleBgActiveTransparency = 0,
 
-	-- 浮层（下拉 / 取色器 / Tooltip）
+	-- 浮层（下拉 / 取色器 / 搜索结果）
 	Panel = Color3.fromRGB(26, 26, 26),
 	PanelTransparency = 0.02,
 

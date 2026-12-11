@@ -4,7 +4,6 @@
     ┌──────────────────────────────────────────────┐
     │ Enabled                              [开关]  │   ← 左边文字，右边 Slot
     └──────────────────────────────────────────────┘
-    支持 Tooltip（悬停显示说明）。
 ]]
 
 local Creator = require("../Core/Creator")
@@ -12,7 +11,6 @@ local Device = require("../Core/Device")
 local Motion = require("../Core/Motion")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
-local Tooltip = require("./Tooltip")
 
 return function(parent, config, registry, library, window)
 	local padding = Device.Padding()
@@ -80,13 +78,6 @@ return function(parent, config, registry, library, window)
 			label.TextTransparency = Theme.TextTransparency
 			card.BackgroundColor3 = Theme.RowHover
 		end))
-	end
-
-	if config.Tooltip and window then
-		local detach = Tooltip.Attach(window, card, config.Tooltip)
-		if detach then
-			registry:Add(detach)
-		end
 	end
 
 	return {

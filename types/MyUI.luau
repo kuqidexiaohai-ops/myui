@@ -20,13 +20,11 @@ export type WindowConfig = {
 
 export type TabConfig = {
 	Name: string?,
-	Tooltip: string?,
 }
 
 export type ToggleConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Default: boolean?,
 	Callback: ((value: boolean) -> ())?,
 }
@@ -34,7 +32,6 @@ export type ToggleConfig = {
 export type SliderConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Min: number?,
 	Max: number?,
 	Default: number?,
@@ -45,7 +42,6 @@ export type SliderConfig = {
 export type DropdownConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Values: { any },
 	Default: any?,
 	Multi: boolean?,
@@ -59,7 +55,6 @@ export type DropdownConfig = {
 export type InputConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Default: string?,
 	Placeholder: string?,
 	Numeric: boolean?,
@@ -71,7 +66,6 @@ export type InputConfig = {
 export type KeybindConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Default: string?,
 	Mode: "Toggle" | "Hold" | "Always"?,
 	Callback: ((state: boolean) -> ())?,
@@ -81,14 +75,12 @@ export type KeybindConfig = {
 export type ColorpickerConfig = {
 	Name: string?,
 	Text: string?,
-	Tooltip: string?,
 	Default: Color3?,
 	Callback: ((color: Color3) -> ())?,
 }
 
 export type ButtonConfig = {
 	Text: string?,
-	Tooltip: string?,
 	Callback: (() -> ())?,
 }
 

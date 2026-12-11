@@ -3,7 +3,7 @@
     Section · 分组（一个标题 + 一串 Card）
     用法：
         local sec = tab:Section("Aimbot")
-        sec:Toggle{ Text = "Enabled", Tooltip = "说明文字" }
+        sec:Toggle{ Text = "Enabled" }
 ]]
 
 local Creator = require("../Core/Creator")

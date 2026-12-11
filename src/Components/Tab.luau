@@ -19,7 +19,6 @@ function Tab.new(window, config)
 	self.Window = window
 	self.Name = config.Name or "Tab"
 	self.Selected = false
-	self.Tooltip = config.Tooltip
 
 	self.TabButton = Creator.New("TextButton", {
 		Name = self.Name,
@@ -70,14 +69,6 @@ function Tab.new(window, config)
 			Motion.To(self.TabButton, { BackgroundTransparency = Theme.TabTransparency }, Tokens.AnimFast)
 		end
 	end)
-
-	if config.Tooltip then
-		local Tooltip = require("./Tooltip")
-		local detach = Tooltip.Attach(window, self.TabButton, config.Tooltip)
-		if detach then
-			window._reg:Add(detach)
-		end
-	end
 
 	window._reg:Add(window:OnTheme(function()
 		self:SetSelected(self.Selected, true)

@@ -323,10 +323,10 @@ check("主题热切换", function()
 	window:Destroy()
 end)
 
-check("Tooltip 挂载", function()
-	local window = Library:Window { Title = "TipTest", Size = UDim2.fromOffset(400, 300) }
+check("旧的 Tooltip 配置被忽略但不报错", function()
+	local window = Library:Window { Title = "NoTip", Size = UDim2.fromOffset(400, 300) }
 	local tab = window:Tab { Name = "T" }
-	local toggle = tab:Toggle { Text = "带提示", Tooltip = "这是一段提示文字" }
+	local toggle = tab:Toggle { Text = "带旧配置", Tooltip = "这个字段现在会被忽略" }
 	assert(toggle ~= nil, "创建失败")
 	toggle:SetValue(true)
 	assert(Library.Options[toggle:GetKey()] == true, "值没写进 State")

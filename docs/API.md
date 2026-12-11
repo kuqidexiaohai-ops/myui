@@ -82,7 +82,7 @@ end
 ## Tab / Section
 
 ```lua
-local Tab = Window:Tab { Name = "Combat", Tooltip = "可选" }
+local Tab = Window:Tab { Name = "Combat" }
 local Sec = Tab:Section("Aimbot")   -- 传 nil 或 "" 就没有分组标题
 ```
 
@@ -99,7 +99,7 @@ Tab 也可以直接建控件（内部自动用一个无标题分组）：`Tab:To
 
 ```lua
 Sec:Toggle { Name = "aimbot.enabled", Text = "Enabled", Default = false,
-    Tooltip = "说明", Callback = function(v) end }
+    Callback = function(v) end }
 ```
 
 ### Slider
@@ -162,7 +162,7 @@ Sec:Colorpicker { Name = "esp.color", Text = "Color",
 ### Button
 
 ```lua
-Sec:Button { Text = "执行", Tooltip = "说明", Callback = function() end }
+Sec:Button { Text = "执行", Callback = function() end }
 ```
 
 ### Paragraph / Divider

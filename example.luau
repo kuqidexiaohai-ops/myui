@@ -35,7 +35,7 @@ local Combat = Window:Tab { Name = "Combat" }
 local Aimbot = Combat:Section("Aimbot")
 
 Aimbot:Paragraph {
-	Text = "这里是说明文字，可以换行。\n提示：控件支持 Tooltip，鼠标悬停可看详情。",
+	Text = "这里是说明文字，可以换行。\n这是说明文字，用来写使用须知。",
 }
 
 Aimbot:Divider()
@@ -43,7 +43,6 @@ Aimbot:Divider()
 Aimbot:Toggle {
 	Name = "aimbot.enabled",
 	Text = "Enabled",
-	Tooltip = "打开后开始自动瞄准（示例，不会真的做事）",
 	Default = false,
 	Callback = function(value)
 		Library:Notify {
@@ -57,7 +56,6 @@ Aimbot:Toggle {
 Aimbot:Keybind {
 	Name = "aimbot.key",
 	Text = "Toggle Key",
-	Tooltip = "点一下，然后按你要绑定的键",
 	Default = "RightControl",
 	Mode = "Toggle",
 }
@@ -65,7 +63,6 @@ Aimbot:Keybind {
 Aimbot:Slider {
 	Name = "aimbot.fov",
 	Text = "FOV",
-	Tooltip = "瞄准范围（像素）",
 	Min = 0,
 	Max = 360,
 	Default = 90,
@@ -81,7 +78,6 @@ Aimbot:Dropdown {
 Aimbot:Dropdown {
 	Name = "aimbot.bones",
 	Text = "Bones",
-	Tooltip = "可以多选",
 	Values = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" },
 	Multi = true,
 	Default = { "Head", "Torso" },
@@ -97,7 +93,6 @@ Esp:Toggle { Name = "esp.name", Text = "Name", Default = true }
 Esp:Colorpicker {
 	Name = "esp.color",
 	Text = "Box Color",
-	Tooltip = "拖动方块和色相条",
 	Default = Color3.fromRGB(96, 205, 255),
 }
 
@@ -108,12 +103,10 @@ Esp:Input {
 	Placeholder = "输入文字…",
 	MaxLength = 16,
 	Finished = true,
-	Tooltip = "只在回车/失焦时触发",
 }
 
 Esp:Button {
 	Text = "生成 1000 项搜索下拉",
-	Tooltip = "只创建 12 个行实例",
 	Callback = function()
 		local values = {}
 		for index = 1, 1000 do
@@ -141,7 +134,6 @@ local Appearance = Settings:Section("Appearance")
 Appearance:Dropdown {
 	Name = "ui.theme",
 	Text = "Theme",
-	Tooltip = "热切换，不重建窗口、不丢设置",
 	Values = Library:Themes(),
 	Default = Library:GetTheme(),
 	Callback = function(name)
@@ -170,7 +162,6 @@ Appearance:Divider()
 
 Appearance:Button {
 	Text = "弹一个错误回调（测试保护）",
-	Tooltip = "不会崩，只会弹一条错误通知",
 	Callback = function()
 		error("这是一次故意触发的回调错误")
 	end,

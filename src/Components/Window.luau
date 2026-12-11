@@ -8,7 +8,7 @@
             ├ TitleBar   标题栏（可拖动 / 聚焦变蓝 / × 关闭 / 手机端 − 隐藏）
             ├ TabBar     横向可滚动 Tab 栏
             ├ Content    ScrollingFrame（每个 Tab 一个容器）
-            └ Overlay    浮层（下拉 / 取色器 / Tooltip）
+            └ Overlay    浮层（下拉 / 取色器 / 搜索结果）
 ]]
 
 local UserInputService = game:GetService("UserInputService")

@@ -23,9 +23,6 @@ return {
 	Gap = 4,
 	Scrollbar = 3,
 
-	-- Tooltip
-	TooltipDelay = 0.35,
-	TooltipMaxWidth = 260,
 
 	-- 动效（秒）
 	Anim = 0.14,

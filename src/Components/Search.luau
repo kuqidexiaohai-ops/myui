@@ -222,14 +222,21 @@ return function(window)
 			window._reg:Connect(frame.MouseLeave, function()
 				Motion.To(frame, { BackgroundTransparency = 1 }, Tokens.AnimFast)
 			end)
-			window._reg:Connect(frame.MouseButton1Click, function()
-				if not opened then
-					return -- 已经被 InputBegan 的命中检测处理过了
+			-- 用 InputBegan（按下即触发）而不是 MouseButton1Click：
+			-- 输入框聚焦时，第一次点击会被"取消聚焦"吃掉，按钮收不到 Click
+			window._reg:Connect(frame.InputBegan, function(input)
+				if input.UserInputType ~= Enum.UserInputType.MouseButton1
+					and input.UserInputType ~= Enum.UserInputType.Touch
+				then
+					return
 				end
-				if row.Entry then
-					search.Reveal(row.Entry)
+				if not opened or not row.Entry then
+					return
 				end
-			end)		end
+				print(("[MyUI][search] 点击 → %s"):format(tostring(row.Entry.Text)))
+				search.Reveal(row.Entry)
+			end)
+		end
 	end
 
 	local function close()
@@ -311,50 +318,35 @@ return function(window)
 		search:SetQuery(query)
 	end)
 
-	-- 点击结果行：用坐标命中，而不是依赖按钮事件
-	-- （输入框处于聚焦状态时，第一次点击常常被"取消聚焦"吃掉，按钮收不到）
-	local function hitRow(position)
-		if not opened or not panel or not panel.Visible then
+	-- ===== 点击：点面板/输入框以外就关 =====
+	local function inside(object, position)
+		if not object or not object.Visible then
 			return false
 		end
-		for _, row in ipairs(rows) do
-			if row.Frame.Visible and row.Entry then
-				local absolute = row.Frame.AbsolutePosition
-				local size = row.Frame.AbsoluteSize
-				if position.X >= absolute.X
-					and position.X <= absolute.X + size.X
-					and position.Y >= absolute.Y
-					and position.Y <= absolute.Y + size.Y
-				then
-					search.Reveal(row.Entry)
-					return true
-				end
-			end
-		end
-		return false
+		local absolute = object.AbsolutePosition
+		local size = object.AbsoluteSize
+		return position.X >= absolute.X
+			and position.X <= absolute.X + size.X
+			and position.Y >= absolute.Y
+			and position.Y <= absolute.Y + size.Y
 	end
 
 	window._reg:Connect(UserInputService.InputBegan, function(input)
+		if not opened then
+			return
+		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
 		then
 			return
 		end
-		hitRow(input.Position)
-	end)
-
-	window._reg:Connect(box.FocusLost, function(enterPressed)
-		if enterPressed then
-			if results[1] then
-				window:Reveal(results[1])
-			else
-				print("[MyUI][search] 没有可跳转的结果")
-			end
-			close()
+		if inside(box, input.Position) or inside(panel, input.Position) then
+			return
 		end
+		close()
 	end)
 
-	-- 部分执行器/输入法下 FocusLost 不触发，回车再兜一层
+	-- ===== 回车：跳到第一条 =====
 	window._reg:Connect(UserInputService.InputBegan, function(input)
 		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
 			return
@@ -365,8 +357,10 @@ return function(window)
 		if not opened then
 			return
 		end
-		if results[1] then
-			window:Reveal(results[1])
+		local first = results[1]
+		if first then
+			print(("[MyUI][search] 回车 → %s"):format(tostring(first.Text)))
+			window:Reveal(first)
 		else
 			print("[MyUI][search] 没有可跳转的结果")
 		end

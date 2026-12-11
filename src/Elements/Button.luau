@@ -64,13 +64,6 @@ return function(parent, config, registry, window)
 			frame.BackgroundTransparency = Theme.AccentDimTransparency
 			stroke.Color = Theme.Border
 		end))
-
-		if config.Tooltip then
-			local detach = require("../Components/Tooltip").Attach(window, frame, config.Tooltip)
-			if detach then
-				registry:Add(detach)
-			end
-		end
 	end
 
 	return button
