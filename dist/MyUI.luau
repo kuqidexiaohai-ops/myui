@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.13.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 14:57 UTC
+    MyUI v0.13.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 15:06 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1355,7 +1355,7 @@ return function(window)
 					return
 				end
 				print(("[MyUI][search] 点击(%s) → %s"):format(source, tostring(row.Entry.Text)))
-				search.Reveal(row.Entry)
+				search:Reveal(row.Entry)
 			end
 
 			-- 主通道：按下即触发
@@ -1402,6 +1402,15 @@ return function(window)
 	end
 
 	function search:Reveal(entry)
+		-- 防御：万一有人用点号调用（search.Reveal(entry)），self 就是那个 entry
+		if entry == nil and type(self) == "table" and self.Frame then
+			entry = self
+		end
+		if entry == nil then
+			print("[MyUI][search] Reveal 收到了空参数")
+			return
+		end
+
 		pcall(function()
 			box:ReleaseFocus()
 		end)
@@ -1468,7 +1477,7 @@ return function(window)
 				local insideY = position.Y >= absolute.Y - 40 and position.Y <= absolute.Y + size.Y + 40
 				if insideX and insideY then
 					print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
-					search.Reveal(row.Entry)
+					search:Reveal(row.Entry)
 					return
 				end
 			end
@@ -5798,7 +5807,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.13.0"
+return "0.13.1"
 end
 
 return __require(1)

@@ -280,7 +280,7 @@ return function(window)
 					return
 				end
 				print(("[MyUI][search] 点击(%s) → %s"):format(source, tostring(row.Entry.Text)))
-				search.Reveal(row.Entry)
+				search:Reveal(row.Entry)
 			end
 
 			-- 主通道：按下即触发
@@ -327,6 +327,15 @@ return function(window)
 	end
 
 	function search:Reveal(entry)
+		-- 防御：万一有人用点号调用（search.Reveal(entry)），self 就是那个 entry
+		if entry == nil and type(self) == "table" and self.Frame then
+			entry = self
+		end
+		if entry == nil then
+			print("[MyUI][search] Reveal 收到了空参数")
+			return
+		end
+
 		pcall(function()
 			box:ReleaseFocus()
 		end)
@@ -393,7 +402,7 @@ return function(window)
 				local insideY = position.Y >= absolute.Y - 40 and position.Y <= absolute.Y + size.Y + 40
 				if insideX and insideY then
 					print(("[MyUI][search] 点击(坐标) → %s"):format(tostring(row.Entry.Text)))
-					search.Reveal(row.Entry)
+					search:Reveal(row.Entry)
 					return
 				end
 			end

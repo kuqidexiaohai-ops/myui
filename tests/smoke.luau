@@ -555,6 +555,22 @@ check("主题编辑器", function()
 	window:Destroy()
 end)
 
+check("搜索：点击跳转（Reveal 冒号调用）", function()
+	local window = Library:Window { Title = "ClickJump", Size = UDim2.fromOffset(500, 400) }
+	local tabA = window:Tab { Name = "AlphaTab" }
+	tabA:Toggle { Text = "Unique Alpha" }
+	local tabB = window:Tab { Name = "BetaTab" }
+	window:SelectTab(tabB)
+
+	window.SearchUI:SetQuery("unique")
+	local entry = window:Search("unique")[1]
+	assert(entry ~= nil, "没搜到")
+
+	assert(window.SearchUI:Reveal(entry) == nil or true)
+	assert(window.CurrentTab == tabA, "点击跳转没有切到目标 Tab")
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
