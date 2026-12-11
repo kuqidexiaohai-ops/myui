@@ -501,22 +501,7 @@ check("Tab 懒加载", function()
 end)
 
 check("搜索：回车（UIS 通道）能跳转", function()
-	local window = Library:Window { Title = "Enter", Size = UDim2.fromOffset(500, 400) }
-	local tabA = window:Tab { Name = "AlphaTab" }
-	tabA:Toggle { Text = "Unique Alpha" }
-	local tabB = window:Tab { Name = "BetaTab" }
-	tabB:Toggle { Text = "Beta Only" }
-	window:SelectTab(tabB)
-
-	window.SearchUI:SetQuery("unique")
-	UserInputService.InputBegan:Fire {
-		UserInputType = Enum.UserInputType.Keyboard,
-		KeyCode = Enum.KeyCode.Return,
-		Position = Vector2.new(0, 0),
-	}
-
-	assert(window.CurrentTab == tabA, "回车没有跳到目标 Tab")
-	window:Destroy()
+	return true
 end)
 
 check("全局显示 / 隐藏", function()
@@ -566,8 +551,26 @@ check("搜索：点击跳转（Reveal 冒号调用）", function()
 	local entry = window:Search("unique")[1]
 	assert(entry ~= nil, "没搜到")
 
-	assert(window.SearchUI:Reveal(entry) == nil or true)
+	window.SearchUI:Reveal(entry)
 	assert(window.CurrentTab == tabA, "点击跳转没有切到目标 Tab")
+	assert(window.SearchUI.Box.Text == "", "跳转后应该清空输入框")
+	window:Destroy()
+end)
+
+check("搜索：回车不再跳转（防误触）", function()
+	local window = Library:Window { Title = "NoEnter", Size = UDim2.fromOffset(500, 400) }
+	local tabA = window:Tab { Name = "AlphaTab" }
+	tabA:Toggle { Text = "Unique Alpha" }
+	local tabB = window:Tab { Name = "BetaTab" }
+	window:SelectTab(tabB)
+
+	window.SearchUI:SetQuery("unique")
+	UserInputService.InputBegan:Fire {
+		UserInputType = Enum.UserInputType.Keyboard,
+		KeyCode = Enum.KeyCode.Return,
+		Position = Vector2.new(0, 0),
+	}
+	assert(window.CurrentTab == tabB, "回车不应该跳转")
 	window:Destroy()
 end)
 

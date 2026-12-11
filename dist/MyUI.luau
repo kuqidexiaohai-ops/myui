@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.13.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 15:06 UTC
+    MyUI v0.14.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-11 15:12 UTC
     模块数量: 34
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1183,22 +1183,34 @@ return function(window)
 		end
 
 		local viewport = Device.Viewport()
+		local root = window.Root
+		local rootPosition = root.AbsolutePosition
+		local rootSize = root.AbsoluteSize
 		local boxPosition = box.AbsolutePosition
 		local boxSize = box.AbsoluteSize
 
-		local height = math.min(panelHeight(#results), math.max(viewport.Y - 60, ROW_HEIGHT))
 		local width = PANEL_WIDTH
+		local height = math.min(panelHeight(#results), math.max(rootSize.Y - 40, ROW_HEIGHT))
 
-		local x = math.clamp(boxPosition.X, 4, math.max(viewport.X - width - 4, 4))
+		-- 期望：搜索框正下方
+		local x = boxPosition.X
 		local y = boxPosition.Y + boxSize.Y + 4
 
-		-- 下面放不下就翻到上面
-		if y + height > viewport.Y - 8 then
+		-- 关键：把面板夹在**窗口内部**，不要跑到窗口外面去（截图里越界就是没夹）
+		local minX = rootPosition.X + 4
+		local maxX = math.max(rootPosition.X + rootSize.X - width - 4, minX)
+		x = math.clamp(x, minX, maxX)
+
+		local minY = rootPosition.Y + 4
+		local maxY = math.max(rootPosition.Y + rootSize.Y - height - 4, minY)
+		if y > maxY then
+			-- 窗口底部放不下就翻到搜索框上方
 			y = boxPosition.Y - height - 4
 		end
-		if y < 4 then
-			y = 4
-		end
+		y = math.clamp(y, minY, maxY)
+
+		-- 兜底：窗口比面板还小时，至少不要超出屏幕
+		x = math.clamp(x, 4, math.max(viewport.X - width - 4, 4))
 
 		panel.Size = UDim2.fromOffset(width, height)
 		panel.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
@@ -1415,6 +1427,14 @@ return function(window)
 			box:ReleaseFocus()
 		end)
 		window:Reveal(entry)
+
+		-- 跳完就清空输入框：否则下次点开还留着旧关键词，得手动删
+		if box.Text ~= "" then
+			box.Text = ""
+		end
+		query = ""
+		results = {}
+		paint()
 		close()
 	end
 
@@ -1484,33 +1504,9 @@ return function(window)
 		end
 	end)
 
-	-- ===== 回车（两条通道）=====
-	local function submit(source)
-		if not opened then
-			return
-		end
-		local first = results[1]
-		if first then
-			print(("[MyUI][search] 回车(%s) → %s"):format(source, tostring(first.Text)))
-			window:Reveal(first)
-		else
-			print(("[MyUI][search] 回车(%s)：没有结果"):format(source))
-		end
-		close()
-	end
-
-	window._reg:Connect(box.FocusLost, function(enterPressed)
-		if enterPressed then
-			submit("FocusLost")
-		end
-	end)
-
-	window._reg:Connect(UserInputService.InputBegan, function(input)
-		if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then
-			return
-		end
-		submit("UIS")
-	end)
+	-- ===== 回车不再跳转 =====
+	-- 以前回车会跳到第一条，输入 "f" 顺手回车就跳到 FOV，属于误触；
+	-- 现在只保留「点击跳转」，回车不做任何事。
 
 	-- ===== 快捷键 =====
 	window._reg:Connect(UserInputService.InputBegan, function(input)
@@ -5807,7 +5803,7 @@ end
 __M[34] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.13.1"
+return "0.14.0"
 end
 
 return __require(1)
