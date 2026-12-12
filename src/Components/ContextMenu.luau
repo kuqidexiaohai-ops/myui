@@ -23,6 +23,8 @@ return function(window)
 		BackgroundColor3 = Theme.Panel,
 		BackgroundTransparency = Theme.PanelTransparency,
 		BorderSizePixel = 0,
+		-- 挡住底下的 Card，避免右键菜单上点空处误触内容
+		Active = true,
 		Visible = false,
 		ZIndex = 55,
 		Parent = window.Root,

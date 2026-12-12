@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.20.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-12 09:07 UTC
+    MyUI v0.20.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-12 09:53 UTC
     模块数量: 41
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1080,6 +1080,8 @@ return function(window)
 		BackgroundColor3 = Theme.Panel,
 		BackgroundTransparency = Theme.PanelTransparency,
 		BorderSizePixel = 0,
+		-- 挡住底下的 Card，避免右键菜单上点空处误触内容
+		Active = true,
 		Visible = false,
 		ZIndex = 55,
 		Parent = window.Root,
@@ -4607,12 +4609,19 @@ return function(card, config)
 			return
 		end
 
-		panel = Creator.New("Frame", {
+		-- 面板本身必须是"吃输入"的：用 TextButton 而不是 Frame。
+		-- 否则面板只是一张透明贴在内容上的图片，点击会穿透到下面的 Card（Card 就是 TextButton），
+		-- 表现为「点调色板没反应 / 反而触发了下面的控件 / 光标卡在调色板里」。
+		panel = Creator.New("TextButton", {
 			Name = "ColorpickerPanel",
 			Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT),
 			BackgroundColor3 = Theme.Panel,
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
 			Visible = false,
 			ZIndex = 21,
 			Parent = window.Overlay,
@@ -4628,6 +4637,7 @@ return function(card, config)
 			BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
+			Active = true,
 			ZIndex = 22,
 			Parent = panel,
 		})
@@ -4684,6 +4694,7 @@ return function(card, config)
 			Size = UDim2.fromOffset(HUE_WIDTH, SV_SIZE),
 			Position = UDim2.fromOffset(8 + SV_SIZE + 6, 8),
 			BorderSizePixel = 0,
+			Active = true,
 			ZIndex = 30,
 			Parent = panel,
 		}, {
@@ -4765,9 +4776,17 @@ return function(card, config)
 		if opened then
 			return
 		end
+		-- 同一时刻只允许一个浮层：先把别的关掉，避免两个面板叠在一起谁也点不动
+		if window._activeColorpicker and window._activeColorpicker ~= picker then
+			window._activeColorpicker:Close()
+		end
+		if window._activeDropdown then
+			window._activeDropdown:Close()
+		end
 		buildPanel()
 		opened = true
 		picker.Opened = true
+		draggingSV, draggingHue = false, false
 		window._activeColorpicker = picker
 		repaint(state:Get(key))
 		panel.Visible = true
@@ -4780,6 +4799,7 @@ return function(card, config)
 		end
 		opened = false
 		picker.Opened = false
+		draggingSV, draggingHue = false, false
 		if panel then
 			panel.Visible = false
 		end
@@ -4834,6 +4854,12 @@ return function(card, config)
 		end
 	end)
 
+	card.Registry:Connect(window.Root:GetPropertyChangedSignal("AbsoluteSize"), function()
+		if opened then
+			updateGeometry()
+		end
+	end)
+
 	card.Registry:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
 			return
@@ -4862,10 +4888,27 @@ return function(card, config)
 		picker:Close()
 	end)
 
+	local function mouseHeld()
+		local ok, held = pcall(function()
+			return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+		end)
+		return ok and held
+	end
+
 	card.Registry:Connect(UserInputService.InputChanged, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseMovement
 			or input.UserInputType == Enum.UserInputType.Touch
 		then
+			-- 自愈：已经松手却没收到 InputEnded（切窗口 / 弹系统菜单 / 别处抢焦点）时，
+			-- 立刻结束拖动，避免"光标黏在调色板里、鼠标一动颜色就乱跳"
+			if (draggingSV or draggingHue)
+				and input.UserInputType == Enum.UserInputType.MouseMovement
+				and not mouseHeld()
+			then
+				draggingSV, draggingHue = false, false
+				return
+			end
+
 			if draggingSV then
 				updateSV(input.Position)
 			elseif draggingHue then
@@ -4874,10 +4917,13 @@ return function(card, config)
 		end
 	end)
 
-	card.Registry:Connect(UserInputService.InputEnded, function()
-		draggingSV = false
-		draggingHue = false
-	end)
+	local function stopDragging()
+		draggingSV, draggingHue = false, false
+	end
+
+	card.Registry:Connect(UserInputService.InputEnded, stopDragging)
+	-- 切出游戏再切回来时，InputEnded 可能收不到；这里兜底
+	card.Registry:Connect(UserInputService.WindowFocusReleased, stopDragging)
 
 	card.Registry:Add(card.Window:OnTheme(function()
 		triggerStroke.Color = Theme.Border
@@ -5242,6 +5288,8 @@ return function(card, config)
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
+			-- 吃掉落在面板空白处的点击，别让它穿透到下面的 Card
+			Active = true,
 			Visible = false,
 			ZIndex = 21,
 			Parent = window.Overlay,
@@ -7108,7 +7156,7 @@ end
 __M[41] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.20.0"
+return "0.20.1"
 end
 
 return __require(1)

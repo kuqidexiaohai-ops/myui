@@ -312,6 +312,8 @@ return function(card, config)
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
+			-- 吃掉落在面板空白处的点击，别让它穿透到下面的 Card
+			Active = true,
 			Visible = false,
 			ZIndex = 21,
 			Parent = window.Overlay,
