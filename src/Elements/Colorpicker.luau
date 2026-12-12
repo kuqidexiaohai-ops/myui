@@ -97,7 +97,7 @@ return function(card, config)
 
 	-- ===== 面板 =====
 	local panel
-	local svFrame, svCursor, hueBar, hueHandle, preview
+	local svFrame, svCursor, hueBar, hueHit, hueHandle, preview
 	local opened = false
 	local draggingSV = false
 	local draggingHue = false
@@ -184,8 +184,8 @@ return function(card, config)
 	end
 
 	local function updateHue(position)
-		local absolute = hueBar.AbsolutePosition
-		local size = hueBar.AbsoluteSize
+		local absolute = hueHit.AbsolutePosition
+		local size = hueHit.AbsoluteSize
 		if size.X <= 0 then
 			return
 		end
@@ -265,19 +265,30 @@ return function(card, config)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
+			Active = false,
 			ZIndex = 25,
 			Parent = svFrame,
 		})
 		Creator.Stroke(svCursor, Color3.new(1, 1, 1), 0, 1)
 
-		-- 色相条
+		-- 色相条：外面套一个更高的透明命中区，避免被上面的方块/光标挡住
+		hueHit = Creator.New("Frame", {
+			Name = "HueHit",
+			Size = UDim2.fromOffset(160, 18),
+			Position = UDim2.fromOffset(8, 102),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 30,
+			Parent = panel,
+		})
+
 		hueBar = Creator.New("Frame", {
 			Name = "Hue",
-			Size = UDim2.fromOffset(160, 10),
-			Position = UDim2.fromOffset(8, 106),
+			Size = UDim2.fromOffset(160, 12),
+			Position = UDim2.fromOffset(0, 3),
 			BorderSizePixel = 0,
-			ZIndex = 22,
-			Parent = panel,
+			ZIndex = 31,
+			Parent = hueHit,
 		}, {
 			Creator.New("UIGradient", {
 				Color = ColorSequence.new({
@@ -294,12 +305,12 @@ return function(card, config)
 
 		hueHandle = Creator.New("Frame", {
 			Name = "HueCursor",
-			Size = UDim2.fromOffset(4, 14),
+			Size = UDim2.fromOffset(4, 16),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			BorderSizePixel = 0,
-			ZIndex = 25,
+			ZIndex = 32,
 			Parent = hueBar,
 		})
 
@@ -319,15 +330,17 @@ return function(card, config)
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				draggingSV = true
+				draggingHue = false
 				updateSV(input.Position)
 			end
 		end)
 
-		card.Registry:Connect(hueBar.InputBegan, function(input)
+		card.Registry:Connect(hueHit.InputBegan, function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				draggingHue = true
+				draggingSV = false
 				updateHue(input.Position)
 			end
 		end)

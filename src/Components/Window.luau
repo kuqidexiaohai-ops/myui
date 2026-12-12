@@ -376,7 +376,9 @@ function Window.new(config)
 			self.TabBarLine.BackgroundTransparency = Theme.SeparatorTransparency
 		end
 
-		self:SetFocused(self.Focused, true)
+		-- 标题栏固定用主题的标题色（不随聚焦变化）
+		self.TitleBar.BackgroundColor3 = Theme.TitleBg
+		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 	end)
 
 	return self
@@ -444,10 +446,10 @@ function Window:SetFocused(focused, force)	if self.Focused == focused and not fo
 	if focused and self.Library and type(self.Library.RaiseWindow) == "function" then
 		self.Library:RaiseWindow(self)
 	end
-	Motion.To(self.TitleBar, {
-		BackgroundColor3 = focused and Theme.TitleBgActive or Theme.TitleBg,
-		BackgroundTransparency = focused and Theme.TitleBgActiveTransparency or Theme.TitleBgTransparency,
-	})
+
+	-- 标题栏不再随聚焦变色，始终跟随主题
+	self.TitleBar.BackgroundColor3 = Theme.TitleBg
+	self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 end
 
 function Window:_enableDrag()

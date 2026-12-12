@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.18.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-11 17:09 UTC
+    MyUI v0.18.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-12 06:00 UTC
     模块数量: 41
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1019,21 +1019,6 @@ return function(parent, config, registry, library, window)
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
-
-	if registry then
-		registry:Connect(card.MouseEnter, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowHoverTransparency }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseLeave, function()
-			Motion.To(card, { BackgroundTransparency = 1 }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseButton1Down, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowPressTransparency }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseButton1Up, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowHoverTransparency }, Tokens.AnimFast)
-		end)
-	end
 
 	if window then
 		registry:Add(window:OnTheme(function()
@@ -2956,7 +2941,9 @@ function Window.new(config)
 			self.TabBarLine.BackgroundTransparency = Theme.SeparatorTransparency
 		end
 
-		self:SetFocused(self.Focused, true)
+		-- 标题栏固定用主题的标题色（不随聚焦变化）
+		self.TitleBar.BackgroundColor3 = Theme.TitleBg
+		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 	end)
 
 	return self
@@ -3024,10 +3011,10 @@ function Window:SetFocused(focused, force)	if self.Focused == focused and not fo
 	if focused and self.Library and type(self.Library.RaiseWindow) == "function" then
 		self.Library:RaiseWindow(self)
 	end
-	Motion.To(self.TitleBar, {
-		BackgroundColor3 = focused and Theme.TitleBgActive or Theme.TitleBg,
-		BackgroundTransparency = focused and Theme.TitleBgActiveTransparency or Theme.TitleBgTransparency,
-	})
+
+	-- 标题栏不再随聚焦变色，始终跟随主题
+	self.TitleBar.BackgroundColor3 = Theme.TitleBg
+	self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 end
 
 function Window:_enableDrag()
@@ -4402,7 +4389,7 @@ return function(card, config)
 
 	-- ===== 面板 =====
 	local panel
-	local svFrame, svCursor, hueBar, hueHandle, preview
+	local svFrame, svCursor, hueBar, hueHit, hueHandle, preview
 	local opened = false
 	local draggingSV = false
 	local draggingHue = false
@@ -4489,8 +4476,8 @@ return function(card, config)
 	end
 
 	local function updateHue(position)
-		local absolute = hueBar.AbsolutePosition
-		local size = hueBar.AbsoluteSize
+		local absolute = hueHit.AbsolutePosition
+		local size = hueHit.AbsoluteSize
 		if size.X <= 0 then
 			return
 		end
@@ -4570,19 +4557,30 @@ return function(card, config)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
+			Active = false,
 			ZIndex = 25,
 			Parent = svFrame,
 		})
 		Creator.Stroke(svCursor, Color3.new(1, 1, 1), 0, 1)
 
-		-- 色相条
+		-- 色相条：外面套一个更高的透明命中区，避免被上面的方块/光标挡住
+		hueHit = Creator.New("Frame", {
+			Name = "HueHit",
+			Size = UDim2.fromOffset(160, 18),
+			Position = UDim2.fromOffset(8, 102),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 30,
+			Parent = panel,
+		})
+
 		hueBar = Creator.New("Frame", {
 			Name = "Hue",
-			Size = UDim2.fromOffset(160, 10),
-			Position = UDim2.fromOffset(8, 106),
+			Size = UDim2.fromOffset(160, 12),
+			Position = UDim2.fromOffset(0, 3),
 			BorderSizePixel = 0,
-			ZIndex = 22,
-			Parent = panel,
+			ZIndex = 31,
+			Parent = hueHit,
 		}, {
 			Creator.New("UIGradient", {
 				Color = ColorSequence.new({
@@ -4599,12 +4597,12 @@ return function(card, config)
 
 		hueHandle = Creator.New("Frame", {
 			Name = "HueCursor",
-			Size = UDim2.fromOffset(4, 14),
+			Size = UDim2.fromOffset(4, 16),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			BorderSizePixel = 0,
-			ZIndex = 25,
+			ZIndex = 32,
 			Parent = hueBar,
 		})
 
@@ -4624,15 +4622,17 @@ return function(card, config)
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				draggingSV = true
+				draggingHue = false
 				updateSV(input.Position)
 			end
 		end)
 
-		card.Registry:Connect(hueBar.InputBegan, function(input)
+		card.Registry:Connect(hueHit.InputBegan, function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				draggingHue = true
+				draggingSV = false
 				updateHue(input.Position)
 			end
 		end)
@@ -6973,7 +6973,7 @@ end
 __M[41] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.18.0"
+return "0.18.1"
 end
 
 return __require(1)

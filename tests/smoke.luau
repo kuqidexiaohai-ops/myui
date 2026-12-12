@@ -720,6 +720,18 @@ check("右键菜单", function()
 	window:Destroy()
 end)
 
+check("标题栏不随聚焦变色", function()
+	local window = Library:Window { Title = "Focus", Size = UDim2.fromOffset(500, 400) }
+	local titleColor = Library.Theme.TitleBg
+
+	window:SetFocused(true)
+	assert(window.TitleBar.BackgroundColor3 == titleColor, "聚焦后标题栏颜色变了")
+	window:SetFocused(false)
+	assert(window.TitleBar.BackgroundColor3 == titleColor, "失焦后标题栏颜色变了")
+
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

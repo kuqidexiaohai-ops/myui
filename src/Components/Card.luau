@@ -57,21 +57,6 @@ return function(parent, config, registry, library, window)
 		}),
 	})
 
-	if registry then
-		registry:Connect(card.MouseEnter, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowHoverTransparency }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseLeave, function()
-			Motion.To(card, { BackgroundTransparency = 1 }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseButton1Down, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowPressTransparency }, Tokens.AnimFast)
-		end)
-		registry:Connect(card.MouseButton1Up, function()
-			Motion.To(card, { BackgroundTransparency = Theme.RowHoverTransparency }, Tokens.AnimFast)
-		end)
-	end
-
 	if window then
 		registry:Add(window:OnTheme(function()
 			label.TextColor3 = Theme.Text
