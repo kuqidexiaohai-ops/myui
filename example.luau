@@ -79,6 +79,30 @@ Aimbot:Dropdown {
 	Default = { "Head", "Torso" },
 }
 
+-- 可折叠分组：展开后里面的控件才可见
+local Advanced = Aimbot:Group { Text = "高级选项", Expanded = false }
+
+Advanced:Slider {
+	Name = "aimbot.smooth",
+	Text = "平滑度",
+	Min = 0,
+	Max = 20,
+	Default = 5,
+}
+
+Advanced:Toggle {
+	Name = "aimbot.wallcheck",
+	Text = "墙体检测",
+	Default = true,
+}
+
+Advanced:Keybind {
+	Name = "aimbot.hidekey",
+	Text = "隐藏键",
+	Default = "H",
+	Mode = "Always",
+}
+
 -- ===== Tab 2：Visuals =====
 local Visuals = Window:Tab { Name = "Visuals" }
 local Esp = Visuals:Section("ESP")

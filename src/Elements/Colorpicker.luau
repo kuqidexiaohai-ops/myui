@@ -190,7 +190,19 @@ return function(card, config)
 			return
 		end
 		local h = clamp01((position.X - absolute.X) / size.X)
-		state:Set(key, Color3.fromHSV(h, saturation, value))
+
+		-- 关键：光标拖到最边缘时 saturation=0 或 value=0，颜色恒为白/黑，
+		-- 这时拖色相"看起来没反应"。这里把退化值抬起来，保证一定能看到颜色变化。
+		local s = saturation
+		local v = value
+		if s < 0.02 then
+			s = 1
+		end
+		if v < 0.02 then
+			v = 0.6
+		end
+
+		state:Set(key, Color3.fromHSV(h, s, v))
 	end
 
 	local function buildPanel()

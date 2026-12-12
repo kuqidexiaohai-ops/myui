@@ -143,6 +143,110 @@ function Section:Divider()
 	return require("../Elements/Divider")(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
+-- 可折叠分组：行内下拉，展开后里面可以继续放控件
+function Section:Group(config)
+	config = config or {}
+
+	local group = setmetatable({}, Section)
+	group.Tab = self.Tab
+	group.Title = tostring(config.Text or "分组")
+	group.Expanded = config.Expanded == true
+
+	group.Frame = Creator.New("Frame", {
+		Name = "Group",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = self.Body,
+	}, {
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, Tokens.Gap),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	group.Header = Creator.New("TextButton", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundColor3 = Theme.AccentDim,
+		BackgroundTransparency = 0.75,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = 1,
+		Parent = group.Frame,
+	})
+	local headerStroke = Creator.Stroke(group.Header, Theme.Border, Theme.BorderTransparency)
+
+	local arrow = Creator.New("TextLabel", {
+		Name = "Arrow",
+		Text = "",
+		FontFace = Creator.Font(),
+		TextSize = 10,
+		TextColor3 = Theme.TextMuted,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(14, 26),
+		Parent = group.Header,
+	})
+
+	local label = Creator.New("TextLabel", {
+		Name = "Label",
+		Text = group.Title,
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 0),
+		Size = UDim2.new(1, -20, 1, 0),
+		Parent = group.Header,
+	})
+
+	group.Body = Creator.New("Frame", {
+		Name = "Body",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+		Parent = group.Frame,
+	}, {
+		Creator.New("UIListLayout", {
+			Padding = UDim.new(0, Tokens.Gap),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		Creator.New("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+		}),
+	})
+
+	function group:SetExpanded(value)
+		group.Expanded = value == true
+		group.Body.Visible = group.Expanded
+		arrow.Text = group.Expanded and "▾" or "▸"
+	end
+
+	-- 注意：不能叫 Toggle，会和"创建一个 Toggle 控件"的 Section:Toggle 撞名
+	function group:ToggleExpanded()
+		group:SetExpanded(not group.Expanded)
+	end
+
+	group.Tab.Window._reg:Connect(group.Header.MouseButton1Click, function()
+		group:ToggleExpanded()
+	end)
+
+	group.Tab.Window._reg:Add(group.Tab.Window:OnTheme(function()
+		group.Header.BackgroundColor3 = Theme.AccentDim
+		group.Header.BackgroundTransparency = 0.75
+		headerStroke.Color = Theme.Border
+		label.TextColor3 = Theme.Text
+		arrow.TextColor3 = Theme.TextMuted
+	end))
+
+	group:SetExpanded(group.Expanded)
+	return group
+end
+
 function Section:Image(config)
 	local element = require("../Elements/Image")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)

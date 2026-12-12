@@ -87,8 +87,26 @@ return function(card, config)
 		end,
 	})
 
-	card.Registry:Connect(card.Frame.MouseButton1Click, function()
-		state:Set(key, not state:Get(key))
+	-- 只有点在开关本身才切换（不再整行点击）
+	local hit = Creator.New("TextButton", {
+		Name = "Hit",
+		Text = "",
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(46, 24),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		ZIndex = 3,
+		Parent = track,
+	})
+
+	card.Registry:Connect(hit.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			state:Set(key, not state:Get(key))
+		end
 	end)
 
 	card.Registry:Add(card.Window:OnTheme(function()

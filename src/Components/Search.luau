@@ -32,7 +32,7 @@ return function(window)
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(24, Tokens.TitleHeight),
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -26, 0, 0),
+		Position = UDim2.new(1, -32, 0, 0),
 		ZIndex = 6,
 		Parent = window.TitleBar,
 	})

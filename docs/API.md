@@ -166,6 +166,8 @@ Sec:Toggle { Name = "aimbot.enabled", Text = "Enabled", Default = false,
     Callback = function(v) end }
 ```
 
+> 只有点击**开关本身**才会切换，点行内其他地方不会误触。
+
 ### Slider
 
 ```lua
@@ -349,7 +351,13 @@ Library.ThemeEditor:Build(ThemeTab)
 
 只有一个调色框：**选什么颜色，整个 UI 就跟着走**。
 
-内部由 `Core/ThemeFactory` 用这一个颜色的色相推导出整套配色：
+内部由 `Core/ThemeFactory` 用这一个颜色的色相推导出整套配色，并且会**按颜色明暗自动选择深色/浅色模式**：
+
+| 选的颜色 | 结果 |
+|---|---|
+| 深色（如深蓝、暗紫） | 深色界面 + 该色作强调色 |
+| 浅色（如白色、米色、淡黄） | **浅色界面** + 自动转深文字、灰边、浅底 |
+| 接近灰白（无明显色相） | 默认取蓝色作为强调色 |
 
 | 推导项 | 规则 |
 |---|---|

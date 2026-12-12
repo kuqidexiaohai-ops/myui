@@ -732,6 +732,37 @@ check("标题栏不随聚焦变色", function()
 	window:Destroy()
 end)
 
+check("可折叠分组", function()
+	local window = Library:Window { Title = "Group", Size = UDim2.fromOffset(520, 400) }
+	local tab = window:Tab { Name = "A" }
+	local section = tab:Section("设置")
+
+	local group = section:Group { Text = "高级选项", Expanded = false }
+	group:Toggle { Text = "内部开关" }
+	group:Slider { Text = "内部滑块", Max = 10 }
+
+	assert(group.Body.Visible == false, "默认应该是收起的")
+
+	group:SetExpanded(true)
+	assert(group.Body.Visible == true, "展开失败")
+
+	group:ToggleExpanded()
+	assert(group.Body.Visible == false, "再次点击应该收起")
+
+	window:Destroy()
+end)
+
+check("白色主题自动切浅色", function()
+	local window = Library:Window { Title = "LightTheme", Size = UDim2.fromOffset(520, 400) }
+
+	Library:ApplyBaseColor(Color3.fromRGB(245, 245, 245))
+	assert(Library.Theme.Bg.R > 0.8, "浅色主题背景下不对: " .. tostring(Library.Theme.Bg.R))
+	assert(Library.Theme.Text.R < 0.3, "浅色主题文字应该是深色")
+
+	Library:SetTheme("Dark")
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")
