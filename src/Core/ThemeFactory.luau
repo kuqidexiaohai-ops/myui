@@ -34,10 +34,10 @@ function ThemeFactory.Build(baseColor)
 		Border = shade(0.40, 0.22),
 		BorderTransparency = 0.5,
 
-		-- 标题栏
-		TitleBg = shade(0.035, 0.30),
+		-- 标题栏：明显带上主题色，而不是接近纯黑
+		TitleBg = shade(0.17, 0.5),
 		TitleBgTransparency = 0,
-		TitleBgActive = shade(0.32, 0.55),
+		TitleBgActive = shade(0.24, 0.6),
 		TitleBgActiveTransparency = 0,
 
 		-- 浮层

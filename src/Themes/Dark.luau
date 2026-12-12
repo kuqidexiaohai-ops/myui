@@ -9,8 +9,8 @@ return {
 	Border = Color3.fromRGB(110, 110, 125),
 	BorderTransparency = 0.5,
 
-	-- 标题栏
-	TitleBg = Color3.fromRGB(10, 10, 10),
+	-- 标题栏（不随聚焦变色，只跟主题）
+	TitleBg = Color3.fromRGB(26, 26, 30),
 	TitleBgTransparency = 0,
 	TitleBgActive = Color3.fromRGB(41, 74, 122),
 	TitleBgActiveTransparency = 0,

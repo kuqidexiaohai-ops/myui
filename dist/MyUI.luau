@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.18.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-12 06:00 UTC
+    MyUI v0.18.2  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-12 06:08 UTC
     模块数量: 41
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -4102,10 +4102,10 @@ function ThemeFactory.Build(baseColor)
 		Border = shade(0.40, 0.22),
 		BorderTransparency = 0.5,
 
-		-- 标题栏
-		TitleBg = shade(0.035, 0.30),
+		-- 标题栏：明显带上主题色，而不是接近纯黑
+		TitleBg = shade(0.17, 0.5),
 		TitleBgTransparency = 0,
-		TitleBgActive = shade(0.32, 0.55),
+		TitleBgActive = shade(0.24, 0.6),
 		TitleBgActiveTransparency = 0,
 
 		-- 浮层
@@ -4389,7 +4389,7 @@ return function(card, config)
 
 	-- ===== 面板 =====
 	local panel
-	local svFrame, svCursor, hueBar, hueHit, hueHandle, preview
+	local svFrame, svCursor, hueBar, hueHandle, preview
 	local opened = false
 	local draggingSV = false
 	local draggingHue = false
@@ -4476,8 +4476,8 @@ return function(card, config)
 	end
 
 	local function updateHue(position)
-		local absolute = hueHit.AbsolutePosition
-		local size = hueHit.AbsoluteSize
+		local absolute = hueBar.AbsolutePosition
+		local size = hueBar.AbsoluteSize
 		if size.X <= 0 then
 			return
 		end
@@ -4563,24 +4563,14 @@ return function(card, config)
 		})
 		Creator.Stroke(svCursor, Color3.new(1, 1, 1), 0, 1)
 
-		-- 色相条：外面套一个更高的透明命中区，避免被上面的方块/光标挡住
-		hueHit = Creator.New("Frame", {
-			Name = "HueHit",
-			Size = UDim2.fromOffset(160, 18),
-			Position = UDim2.fromOffset(8, 102),
-			BackgroundTransparency = 1,
+		-- 色相条：直接用可见的厚条，不用透明命中层（透明层有些环境收不到点击）
+		hueBar = Creator.New("Frame", {
+			Name = "Hue",
+			Size = UDim2.fromOffset(160, 16),
+			Position = UDim2.fromOffset(8, 104),
 			BorderSizePixel = 0,
 			ZIndex = 30,
 			Parent = panel,
-		})
-
-		hueBar = Creator.New("Frame", {
-			Name = "Hue",
-			Size = UDim2.fromOffset(160, 12),
-			Position = UDim2.fromOffset(0, 3),
-			BorderSizePixel = 0,
-			ZIndex = 31,
-			Parent = hueHit,
 		}, {
 			Creator.New("UIGradient", {
 				Color = ColorSequence.new({
@@ -4597,10 +4587,11 @@ return function(card, config)
 
 		hueHandle = Creator.New("Frame", {
 			Name = "HueCursor",
-			Size = UDim2.fromOffset(4, 16),
+			Size = UDim2.fromOffset(4, 20),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			BackgroundColor3 = Color3.new(1, 1, 1),
+			Active = false,
 			BorderSizePixel = 0,
 			ZIndex = 32,
 			Parent = hueBar,
@@ -4627,7 +4618,7 @@ return function(card, config)
 			end
 		end)
 
-		card.Registry:Connect(hueHit.InputBegan, function(input)
+		card.Registry:Connect(hueBar.InputBegan, function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
@@ -6847,8 +6838,8 @@ return {
 	Border = Color3.fromRGB(110, 110, 125),
 	BorderTransparency = 0.5,
 
-	-- 标题栏
-	TitleBg = Color3.fromRGB(10, 10, 10),
+	-- 标题栏（不随聚焦变色，只跟主题）
+	TitleBg = Color3.fromRGB(26, 26, 30),
 	TitleBgTransparency = 0,
 	TitleBgActive = Color3.fromRGB(41, 74, 122),
 	TitleBgActiveTransparency = 0,
@@ -6973,7 +6964,7 @@ end
 __M[41] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.18.1"
+return "0.18.2"
 end
 
 return __require(1)
