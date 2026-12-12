@@ -791,6 +791,138 @@ check("重复加载（热重载）", function()
 	assert(#second.Windows == 0, "热重载后旧窗口未清理")
 end)
 
+-- ===== v0.21：Iris 移植进来的控件 =====
+
+local NewTab = Window:Tab { Name = "v021" }
+local NewSec = NewTab:Section("新控件")
+
+check("Drag：拖动框读写 + 钳制", function()
+	local drag = NewSec:Drag {
+		Name = "v021.drag",
+		Text = "平滑",
+		Min = 0,
+		Max = 20,
+		Increment = 0.5,
+		Default = 5,
+	}
+	assert(drag:GetValue() == 5, "默认值不对: " .. tostring(drag:GetValue()))
+
+	drag:SetValue(99)
+	assert(drag:GetValue() == 20, "Max 没钳住: " .. tostring(drag:GetValue()))
+
+	drag:SetValue(-3)
+	assert(drag:GetValue() == 0, "Min 没钳住: " .. tostring(drag:GetValue()))
+
+	drag:SetValue(7.3)
+	assert(drag:GetValue() == 7.5, "Increment 没对齐: " .. tostring(drag:GetValue()))
+end)
+
+check("Vector2 / Vector3：分量读写", function()
+	local v2 = NewSec:Vector2 {
+		Name = "v021.v2",
+		Text = "位置",
+		Default = Vector2.new(1, 2),
+	}
+	assert(v2:GetValue().X == 1 and v2:GetValue().Y == 2, "Vector2 默认值不对")
+	assert(v2:GetComponent(2) == 2, "getComponent 不对")
+
+	v2:SetValue(Vector2.new(10, -4))
+	assert(v2:GetValue().X == 10 and v2:GetValue().Y == -4, "Vector2 写入不对")
+
+	local v3 = NewSec:Vector3 {
+		Name = "v021.v3",
+		Text = "速度",
+		Default = Vector3.new(0, 0, 0),
+	}
+	v3:SetValue(Vector3.new(1, 2, 3))
+	assert(v3:GetComponent(3) == 3, "Vector3 Z 不对")
+end)
+
+check("Colorpicker：颜色 + 透明度 + 面板吃输入", function()
+	local picker = NewSec:Colorpicker {
+		Name = "v021.color",
+		Text = "颜色",
+		Default = Color3.fromRGB(96, 205, 255),
+		DefaultAlpha = 0.8,
+	}
+	assert(picker:GetValue() ~= nil, "没有初始颜色")
+	assert(picker:GetAlpha() == 0.8, "默认透明度不对: " .. tostring(picker:GetAlpha()))
+
+	picker:Open()
+	assert(picker.Opened == true, "没打开")
+	assert(picker.Panel ~= nil, "没建面板")
+	assert(picker.Panel.ClassName == "TextButton", "面板必须是 TextButton（Frame 会漏输入）")
+	assert(picker.Panel.Active == true, "面板必须 Active")
+
+	picker:SetValue(Color3.fromRGB(255, 0, 0), 0.25)
+	assert(picker:GetAlpha() == 0.25, "透明度写入不对")
+	assert(picker:GetValue().R > 0.9, "颜色写入不对")
+
+	picker:Close()
+	assert(picker.Opened == false, "没关闭")
+end)
+
+check("ProgressBar：进度读写", function()
+	local bar = NewSec:ProgressBar {
+		Text = "下载中",
+		Value = 0.4,
+	}
+	assert(math.abs(bar:GetProgress() - 0.4) < 0.001, "初始进度不对")
+
+	bar:SetProgress(1.6)
+	assert(bar:GetProgress() == 1, "进度没钳到 1")
+
+	bar:SetProgress(-1)
+	assert(bar:GetProgress() == 0, "进度没钳到 0")
+end)
+
+check("Radio / Selectable：单选", function()
+	local radio = NewSec:Radio {
+		Name = "v021.mode",
+		Text = "模式",
+		Options = { "最近", "头部" },
+		Default = "最近",
+	}
+	assert(radio:GetValue() == "最近", "Radio 默认值不对")
+	radio:SetValue("头部")
+	assert(radio:GetValue() == "头部", "Radio 写入不对")
+
+	local first = NewSec:Selectable { Text = "A", Name = "v021.pick", Value = "A" }
+	local second = NewSec:Selectable { Text = "B", Name = "v021.pick", Value = "B" }
+
+	first:SetSelected(true)
+	assert(first:IsSelected() == true, "Selectable 没选中")
+	assert(second:IsSelected() == false, "另一行不应被选中")
+
+	second:SetSelected(true)
+	assert(second:IsSelected() == true, "单选没切换")
+	assert(first:IsSelected() == false, "旧选项应取消")
+end)
+
+check("布局：SeparatorText / Indent / Row", function()
+	NewSec:SeparatorText("高级")
+
+	local indent = NewSec:Indent(12)
+	indent:Toggle { Name = "v021.indent", Text = "缩进里的开关" }
+
+	local row = NewSec:Row { Justify = "Right" }
+	row:Button { Text = "确定" }
+	row:SmallButton { Text = "取消" }
+	row:ImageButton { Image = "rbxassetid://0" }
+end)
+
+check("SmallButton / ImageButton / Histogram", function()
+	NewSec:SmallButton { Text = "小按钮" }
+	NewSec:ImageButton { Image = "rbxasset://textures/ui/common/robux.png", Text = "图标按钮" }
+
+	local histogram = NewSec:Histogram {
+		Values = { 3, 7, 2, 9 },
+		Height = 60,
+	}
+	assert(histogram ~= nil, "Histogram 没建出来")
+	histogram:SetValues({ 1, 2, 3 })
+end)
+
 check("整个过程没有静默的内部错误", function()
 	assert(Library.Safe ~= nil, "没有暴露 Safe")
 	assert(Library.Safe.LastError == nil, "内部出错被吞了: " .. tostring(Library.Safe.LastError))

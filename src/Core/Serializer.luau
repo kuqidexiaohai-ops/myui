@@ -36,6 +36,14 @@ local function encodeValue(value, depth)
 		return string.format("Color3.fromRGB(%d,%d,%d)", r, g, b)
 	end
 
+	if kind == "Vector2" then
+		return string.format("Vector2.new(%s,%s)", tostring(value.X), tostring(value.Y))
+	end
+
+	if kind == "Vector3" then
+		return string.format("Vector3.new(%s,%s,%s)", tostring(value.X), tostring(value.Y), tostring(value.Z))
+	end
+
 	if kind == "table" then
 		depth = depth or 0
 		if depth > 8 then

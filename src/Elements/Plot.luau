@@ -1,7 +1,8 @@
 --!nocheck
 --[[
-    Plot · 折线图
+    Plot · 折线图 / 柱状图
     Section:Plot { Values = { 1, 3, 2, 5, 4 }, Height = 80 }
+    Section:Histogram { Values = { 1, 3, 2, 5, 4 }, Height = 80, Bars = true }
     用一段段细长 Frame 拼折线；尺寸变化时自动重算。
 ]]
 
@@ -71,6 +72,32 @@ return function(parent, config, registry, window)
 		local padding = 4
 		local width = size.X - padding * 2
 		local height = size.Y - padding * 2
+
+		-- 柱状图：一根柱子一个 Frame（Histogram 用这个模式）
+		if config.Bars then
+			local count = #values
+			local gap = 1
+			local barWidth = (width - gap * (count - 1)) / count
+			if barWidth <= 0 then
+				return
+			end
+			for index = 1, count do
+				local ratio = math.clamp((values[index] - minValue) / (maxValue - minValue), 0, 1)
+				local barHeight = math.max(ratio * height, 1)
+				local bar = Creator.New("Frame", {
+					Name = "Bar" .. index,
+					Size = UDim2.fromOffset(math.max(barWidth, 1), barHeight),
+					AnchorPoint = Vector2.new(0, 1),
+					Position = UDim2.fromOffset(padding + (index - 1) * (barWidth + gap), padding + height),
+					BackgroundColor3 = Theme.Accent,
+					BackgroundTransparency = 0.15,
+					BorderSizePixel = 0,
+					Parent = root,
+				})
+				segments[#segments + 1] = bar
+			end
+			return
+		end
 
 		local function point(index)
 			local x = padding + (index - 1) / (#values - 1) * width

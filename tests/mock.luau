@@ -24,6 +24,18 @@ V2.__mul = function(a, b)
 	return V2.new(a.X * b.X, a.Y * b.Y)
 end
 
+local V3 = {}
+V3.__index = V3
+function V3.new(x, y, z)
+	return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V3)
+end
+V3.__add = function(a, b)
+	return V3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+end
+V3.__sub = function(a, b)
+	return V3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z)
+end
+
 local UD = {}
 UD.__index = UD
 function UD.new(scale, offset)
@@ -46,6 +58,7 @@ function UD2.fromScale(x, y)
 end
 
 Vector2 = { new = V2.new }
+Vector3 = { new = V3.new }
 UDim = { new = UD.new }
 UDim2 = { new = UD2.new, fromOffset = UD2.fromOffset, fromScale = UD2.fromScale }
 
@@ -424,4 +437,5 @@ TweenInfo = { new = function(...) return { ... } end }
 NumberSequence = { new = function(...) return { ... } end }
 NumberSequenceKeypoint = { new = function(...) return { ... } end }
 ColorSequence = { new = function(...) return { ... } end }
+ColorSequenceKeypoint = { new = function(...) return { ... } end }
 Rect = { new = function(...) return { ... } end }

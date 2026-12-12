@@ -1,4 +1,4 @@
-# MyUI v0.18
+# MyUI v0.21
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -11,17 +11,18 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**169.5 KB**，单文件 |
-| 模块 | 41 个（`src/` 下，可读可改） |
+| 产物 | `dist/MyUI.luau`，**214.8 KB**，单文件 |
+| 模块 | 49 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
-| 控件 | Toggle、Slider、**Dropdown**、Button、Input、Keybind、Colorpicker、Paragraph、Divider、**Image**、**Table**、**Tree**、**Plot** |
+| 控件 | Toggle、Slider、**Drag**、**Vector2/3**、**Radio**、**Selectable**、**Colorpicker（带透明度）**、Dropdown、Button、**SmallButton**、**ImageButton**、Input、Keybind、Paragraph、Divider、**SeparatorText**、**ProgressBar**、**Histogram**、Image、Table、Tree、Plot |
+| 布局 | **Indent**（缩进块）、**Row**（同一行并排） |
 | 框架层 | **State** 状态层、**Options** 代理、**SaveManager** 存档、**Safe** 回调保护 |
 | 反馈 | **Notify / Toast**（右上角卡片）、**Watermark**（FPS/Ping，可拖动） |
 | 查找 | **窗口内搜索视图**（放大镜打开，点击跳转并高亮） |
 | 窗口 | 标题栏 ▼ 收起、右下角缩放、位置尺寸存档、**Tab 拖拽排序**、**多窗口置顶**、RightControl 隐藏 |
 | 主题 | **热切换** + **一个调色框定全局**（由基色自动推导整套配色） |
 | 体验 | **左侧竖排 Tab 侧栏**、左侧强调条、手机端行高与隐藏按钮 |
-| 未实现 | 窗口缩放、Tab 懒加载 |
+| 未实现 | 手柄导航、无障碍、本地化 |
 
 ---
 
@@ -78,12 +79,14 @@ MyUI/
 │   │   ├── Tab.luau              标签页
 │   │   ├── Section.luau          分组
 │   │   ├── Card.luau             一行设置的壳
-│   ├── Elements/                 Toggle / Slider / Dropdown / Button / Input / Keybind / Colorpicker
+│   ├── Elements/                 Toggle / Slider / Drag / Vector / Radio / Selectable /
+│   │                             Dropdown / Button / ImageButton / Input / Keybind /
+│   │                             Colorpicker / ProgressBar / Plot / Table / Tree …
 │   └── Themes/                   Dark.luau / Light.luau
 ├── types/MyUI.luau               公开类型定义（export type，不进产物）
 ├── docs/API.md                   API 参考
 ├── build/bundle.py               打包器（约 200 行，不依赖 Rojo/Wally）
-├── tests/                        假 Roblox 环境 + 31 项冒烟测试
+├── tests/                        假 Roblox 环境 + 68 项冒烟测试
 ├── dist/MyUI.luau                产物（自动生成，别手改）
 ├── loader.luau                   带日志、多镜像、自动取最新提交的加载器
 └── example.luau                  完整用法示例

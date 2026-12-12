@@ -1,4 +1,4 @@
-# MyUI API 参考（v0.6）
+# MyUI API 参考（v0.21）
 
 > 单文件加载：`local Library = loadstring(game:HttpGet(LOADER))()`
 > 全部控件都写进 `Library.State`，`Library.Options[name]` 是它的代理。
@@ -223,15 +223,118 @@ bind:GetState()   -- Hold 模式返回是否按住；Toggle 返回开关状态
 ```lua
 Sec:Colorpicker { Name = "esp.color", Text = "Color",
     Default = Color3.fromRGB(96, 205, 255),
-    Callback = function(color) end }
+    DefaultAlpha = 1,                       -- 0..1，1 = 不透明（可选）
+    Callback = function(color, alpha) end }
 ```
-面板 = **紧凑方块**：一个大正方形（饱和度/明度）+ 右侧**竖条色相**，不显示 HEX/RGB 文本。
-颜色会存档（序列化为 `Color3.fromRGB(...)`）。
+面板 = **紧凑方块**：一个大正方形（饱和度/明度）+ 右侧**竖条色相** + 再右侧**竖条 Alpha**，不显示 HEX/RGB 文本。
+半透明会直接体现在色块上（能看见下面的行）。颜色存档格式不变，透明度单独存在 `Name..".alpha"`。
+
+```lua
+picker:SetValue(Color3.fromRGB(255, 0, 0), 0.4)   -- 颜色 + 透明度
+picker:SetAlpha(0.25)
+picker:GetValue()   -- Color3
+picker:GetAlpha()   -- number 0..1
+picker:Open() / picker:Close()
+```
 
 ### Button
 
 ```lua
 Sec:Button { Text = "执行", Callback = function() end }
+
+-- 变体
+Sec:SmallButton { Text = "小按钮" }                 -- 小字号、20 高（整行）
+Sec:ImageButton { Image = "rbxassetid://123", Text = "图标按钮", Callback = function() end }
+Sec:Button { Text = "半宽", Width = 0.5 }           -- 0..1 比例宽度
+```
+
+### Drag（数值拖动框）
+
+单击左右拖动改值；**双击或 Ctrl+单击**变成输入框打字；拖动时按住 Shift ×10、Alt ×0.1。
+
+```lua
+local drag = Sec:Drag {
+    Name = "aim.smooth", Text = "平滑",
+    Min = 0, Max = 20, Increment = 0.5, Default = 5,
+    Callback = function(value) end,
+}
+drag:SetValue(8) / drag:GetValue() / drag:BeginEdit()
+```
+
+### Vector2 / Vector3
+
+一个卡片行里放 X / Y (/ Z) 三个 `Drag` 分量框，值以 `Vector2` / `Vector3` 存。
+
+```lua
+local pos = Sec:Vector2 { Name = "esp.offset", Text = "偏移", Default = Vector2.new(0, 0) }
+local vec = Sec:Vector3 { Name = "aim.vel", Text = "速度", Increment = 0.1 }
+
+pos:SetValue(Vector2.new(10, -4))
+pos:GetValue().X
+pos:GetComponent(2)
+```
+
+### Radio（单选）
+
+分段控件：左边标题，右边一排小按钮，选中的用强调色。
+
+```lua
+local mode = Sec:Radio {
+    Name = "aim.mode", Text = "模式",
+    Options = { "最近", "头部", "随机" },      -- 或 { { Text = "最近", Value = 1 }, ... }
+    Default = "最近",
+    Callback = function(value) end,
+}
+mode:SetValue("头部") / mode:GetValue()
+```
+
+### Selectable（可选行）
+
+两种用法：
+
+```lua
+-- 1) 单选列表：多行共享同一个 Name，Value 是本行身份
+local list = Tab:Section("目标")
+list:Selectable { Text = "最近", Name = "aim.target", Value = "nearest", Default = "nearest" }
+list:Selectable { Text = "头部", Name = "aim.target", Value = "head" }
+
+-- 2) 布尔选中：不传 Value
+list:Selectable { Text = "显示坐标", Name = "esp.coords" }
+
+sel:IsSelected() / sel:SetSelected(true)
+```
+选中时左侧有一条强调色竖条。
+
+### ProgressBar
+
+只读展示，不参与存档（传 `Name` 就变成受存档管理的值）。
+
+```lua
+local bar = Sec:ProgressBar { Text = "下载中", Value = 0.4, Height = 22 }
+bar:SetProgress(0.8)      -- 0..1，自动钳制
+bar:GetProgress()
+bar:SetText("解压中")
+```
+
+### SeparatorText / Indent / Row
+
+```lua
+Sec:SeparatorText("高级")          -- 带标题的分隔线
+
+local inner = Sec:Indent(12)       -- 缩进块：里面的控件整体右移
+inner:Toggle { Text = "缩进里的开关" }
+
+local row = Sec:Row { Justify = "Right" }   -- 同一行并排（Iris 的 SameLine）
+row:Button { Text = "确定" }
+row:SmallButton { Text = "取消" }
+row:ImageButton { Image = "rbxassetid://123" }
+```
+
+### Histogram（柱状图）
+
+```lua
+local hist = Sec:Histogram { Values = { 3, 7, 2, 9 }, Height = 60, Min = 0, Max = 10 }
+hist:SetValues { 1, 2, 3 }
 ```
 
 ### Paragraph / Divider

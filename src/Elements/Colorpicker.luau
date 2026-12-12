@@ -1,10 +1,16 @@
 --!nocheck
 --[[
-    Colorpicker · 紧凑方块取色器
+    Colorpicker · 紧凑色块 + 浮层取色器（v2，带透明度）
 
-    外观：一个色块（48×22）→ 点开是「大正方形 + 右侧竖条色相」，
-    不显示 HEX / RGB 文本，和系统自带取色器布局一致。
-    值以 Color3 存进 State（存档时序列化成 Color3.fromRGB(...)）。
+    触发器：48×22 的色块，透明度直接体现在色块上（半透明时能看到下面的行）
+    浮层：  SV 大方块 + 右侧竖条色相 + 再右侧竖条 Alpha
+            不显示 HEX / RGB 文本，和系统取色器一致
+
+    值：
+      State[key]        = Color3   （存档格式不变，老配置继续能读）
+      State[key..".alpha"] = number 0..1（1 = 不透明）
+
+    浮层是 TextButton，会吃掉区域内的所有点击，不会穿透到下面的 Card。
 ]]
 
 local UserInputService = game:GetService("UserInputService")
@@ -13,16 +19,22 @@ local Creator = require("../Core/Creator")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
-local PANEL_WIDTH = 186
-local PANEL_HEIGHT = 166
+local PAD = 8
 local SV_SIZE = 150
-local HUE_WIDTH = 14
+local BAR_WIDTH = 14
+local BAR_GAP = 6
+local PANEL_WIDTH = PAD * 2 + SV_SIZE + BAR_GAP + BAR_WIDTH + BAR_GAP + BAR_WIDTH -- 206
+local PANEL_HEIGHT = PAD * 2 + SV_SIZE -- 166
+
+local HUE_X = PAD + SV_SIZE + BAR_GAP
+local ALPHA_X = HUE_X + BAR_WIDTH + BAR_GAP
 
 local function clamp01(value)
+	value = tonumber(value) or 0
 	return math.clamp(value, 0, 1)
 end
 
--- Color3 一定自带 ToHSV；这里兼容普通 {R,G,B} 表（测试环境/外部传入）
+-- Color3 一定自带 ToHSV；兼容普通 {R,G,B} 表（测试环境 / 外部传入）
 local function colorToHSV(color)
 	local ok, h, s, v = pcall(function()
 		return color:ToHSV()
@@ -55,18 +67,34 @@ end
 return function(card, config)
 	local state = card.Library.State
 	local key = config.Name or state:NextKey()
+	local alphaKey = key .. ".alpha"
 	local window = card.Window
 
 	local defaultColor = config.Default
 	if typeof(defaultColor) ~= "Color3" and not (type(defaultColor) == "table" and defaultColor.R) then
 		defaultColor = Theme.Accent
 	end
+	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
 
-	if state:Get(key) == nil then
-		state:Set(key, defaultColor, true)
+	local panel
+	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
+	local opened = false
+	local dragging = false
+	local dragMode = nil -- "sv" | "hue" | "alpha"
+
+	local hue, saturation, value = 0, 1, 1
+
+	local picker = { Type = "Colorpicker", Opened = false }
+
+	local function getColor()
+		return state:Get(key) or defaultColor
 	end
 
-	-- ===== 触发器：一个纯色块 =====
+	local function getAlpha()
+		return clamp01(state:Get(alphaKey))
+	end
+
+	-- ===== 触发器 =====
 	local trigger = Creator.New("TextButton", {
 		Name = "Trigger",
 		Size = UDim2.fromOffset(48, 22),
@@ -81,43 +109,43 @@ return function(card, config)
 	Creator.Corner(trigger, Tokens.Radius)
 	local triggerStroke = Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
 
-	-- ===== 面板 =====
-	local panel
-	local svFrame, svCursor, hueBar, hueHandle
-	local opened = false
-	local draggingSV = false
-	local draggingHue = false
+	local function repaint()
+		local color = getColor()
+		local alpha = getAlpha()
 
-	local hue, saturation, value = 0, 1, 1
-
-	local picker = { Type = "Colorpicker", Opened = false }
-
-	local function repaint(color)
-		if color == nil then
-			color = defaultColor
-		end
 		local h, s, v = colorToHSV(color)
 		if s > 0.001 then
 			hue = h
 		end
 		saturation, value = s, v
 
+		-- 触发器：透明度直接画出来（能看见底下的行）
 		trigger.BackgroundColor3 = color
+		trigger.BackgroundTransparency = 1 - alpha
 
-		if panel then
-			svFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
-			svCursor.Position = UDim2.fromScale(saturation, 1 - value)
-			hueHandle.Position = UDim2.fromScale(0.5, hue)
+		if not panel then
+			return
 		end
+
+		svFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+		svCursor.Position = UDim2.fromScale(saturation, 1 - value)
+		hueHandle.Position = UDim2.fromScale(0.5, hue)
+		alphaHandle.Position = UDim2.fromScale(0.5, 1 - alpha)
+
+		alphaGradient.Color = ColorSequence.new(Color3.fromHSV(hue, saturation, value))
+		alphaGradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		})
 	end
 
+	-- ===== 拖动换算 =====
 	local function updateSV(position)
 		local absolute = svFrame.AbsolutePosition
 		local size = svFrame.AbsoluteSize
 		if size.X <= 0 or size.Y <= 0 then
 			return
 		end
-
 		local s = clamp01((position.X - absolute.X) / size.X)
 		local v = 1 - clamp01((position.Y - absolute.Y) / size.Y)
 		state:Set(key, Color3.fromHSV(hue, s, v))
@@ -129,11 +157,9 @@ return function(card, config)
 		if size.Y <= 0 then
 			return
 		end
-
 		local h = clamp01((position.Y - absolute.Y) / size.Y)
 
-		-- 光标拖到最边缘时 saturation=0 或 value=0，颜色恒为白/黑，
-		-- 这时拖色相"看起来没反应"，把退化值抬起来，保证一定能看到变化。
+		-- 边缘退化：s=0 或 v=0 时颜色恒为白/黑，拖色相"看不出变化"，把退化值抬起来
 		local s = saturation
 		local v = value
 		if s < 0.02 then
@@ -142,18 +168,35 @@ return function(card, config)
 		if v < 0.02 then
 			v = 0.6
 		end
-
 		state:Set(key, Color3.fromHSV(h, s, v))
 	end
 
+	local function updateAlpha(position)
+		local absolute = alphaBar.AbsolutePosition
+		local size = alphaBar.AbsoluteSize
+		if size.Y <= 0 then
+			return
+		end
+		state:Set(alphaKey, 1 - clamp01((position.Y - absolute.Y) / size.Y))
+	end
+
+	local function updateFromInput(position)
+		if dragMode == "sv" then
+			updateSV(position)
+		elseif dragMode == "hue" then
+			updateHue(position)
+		elseif dragMode == "alpha" then
+			updateAlpha(position)
+		end
+	end
+
+	-- ===== 浮层 =====
 	local function buildPanel()
 		if panel then
 			return
 		end
 
-		-- 面板本身必须是"吃输入"的：用 TextButton 而不是 Frame。
-		-- 否则面板只是一张透明贴在内容上的图片，点击会穿透到下面的 Card（Card 就是 TextButton），
-		-- 表现为「点调色板没反应 / 反而触发了下面的控件 / 光标卡在调色板里」。
+		-- 必须是 TextButton：Frame 不吞输入，点击会穿透到下面的 Card
 		panel = Creator.New("TextButton", {
 			Name = "ColorpickerPanel",
 			Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT),
@@ -169,17 +212,21 @@ return function(card, config)
 			Parent = window.Overlay,
 		})
 		Creator.Corner(panel, Tokens.Radius)
+		picker.Panel = panel
 		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
-		-- 饱和度 / 明度大方块
-		svFrame = Creator.New("Frame", {
+		-- 饱和度 / 明度方块
+		svFrame = Creator.New("TextButton", {
 			Name = "SV",
 			Size = UDim2.fromOffset(SV_SIZE, SV_SIZE),
-			Position = UDim2.fromOffset(8, 8),
+			Position = UDim2.fromOffset(PAD, PAD),
 			BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
 			BorderSizePixel = 0,
-			ClipsDescendants = true,
+			AutoButtonColor = false,
+			Text = "",
 			Active = true,
+			Selectable = false,
+			ClipsDescendants = true,
 			ZIndex = 22,
 			Parent = panel,
 		})
@@ -220,7 +267,7 @@ return function(card, config)
 
 		svCursor = Creator.New("Frame", {
 			Name = "Cursor",
-			Size = UDim2.fromOffset(6, 6),
+			Size = UDim2.fromOffset(8, 8),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -229,14 +276,19 @@ return function(card, config)
 			Parent = svFrame,
 		})
 		Creator.Stroke(svCursor, Color3.new(1, 1, 1), 0, 1)
+		Creator.Stroke(svCursor, Color3.new(0, 0, 0), 0.5, 3)
 
-		-- 右侧竖条色相
-		hueBar = Creator.New("Frame", {
+		-- 色相条
+		hueBar = Creator.New("TextButton", {
 			Name = "Hue",
-			Size = UDim2.fromOffset(HUE_WIDTH, SV_SIZE),
-			Position = UDim2.fromOffset(8 + SV_SIZE + 6, 8),
+			Size = UDim2.fromOffset(BAR_WIDTH, SV_SIZE),
+			Position = UDim2.fromOffset(HUE_X, PAD),
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
 			Active = true,
+			Selectable = false,
 			ZIndex = 30,
 			Parent = panel,
 		}, {
@@ -256,41 +308,95 @@ return function(card, config)
 
 		hueHandle = Creator.New("Frame", {
 			Name = "HueCursor",
-			Size = UDim2.fromOffset(HUE_WIDTH + 4, 4),
+			Size = UDim2.fromOffset(BAR_WIDTH + 4, 4),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0),
 			BackgroundColor3 = Color3.new(1, 1, 1),
-			Active = false,
 			BorderSizePixel = 0,
+			Active = false,
 			ZIndex = 32,
 			Parent = hueBar,
 		})
+		Creator.Stroke(hueHandle, Color3.new(0, 0, 0), 0.5, 1)
 
-		card.Registry:Connect(svFrame.InputBegan, function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch
-			then
-				draggingSV = true
-				draggingHue = false
-				updateSV(input.Position)
-			end
-		end)
+		-- Alpha 条：底色 = 面板色，渐变 = 当前色（下透明 → 上不透明）
+		alphaBar = Creator.New("TextButton", {
+			Name = "Alpha",
+			Size = UDim2.fromOffset(BAR_WIDTH, SV_SIZE),
+			Position = UDim2.fromOffset(ALPHA_X, PAD),
+			BackgroundColor3 = Theme.Bg,
+			BackgroundTransparency = 0.1,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
+			ZIndex = 30,
+			Parent = panel,
+		})
 
-		card.Registry:Connect(hueBar.InputBegan, function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch
-			then
-				draggingHue = true
-				draggingSV = false
-				updateHue(input.Position)
-			end
-		end)
+		local gradientFrame = Creator.New("Frame", {
+			Name = "AlphaFill",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			ZIndex = 31,
+			Parent = alphaBar,
+		})
+		alphaGradient = Creator.New("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.new(1, 1, 1)),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = gradientFrame,
+		})
 
-		repaint(state:Get(key))
+		alphaHandle = Creator.New("Frame", {
+			Name = "AlphaCursor",
+			Size = UDim2.fromOffset(BAR_WIDTH + 4, 4),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = 32,
+			Parent = alphaBar,
+		})
+		Creator.Stroke(alphaHandle, Color3.new(0, 0, 0), 0.5, 1)
+
+		-- 三个区域的按下事件
+		local function bind(target, mode)
+			card.Registry:Connect(target.InputBegan, function(input)
+				if input.UserInputType ~= Enum.UserInputType.MouseButton1
+					and input.UserInputType ~= Enum.UserInputType.Touch
+				then
+					return
+				end
+				dragging = true
+				dragMode = mode
+				if mode == "sv" then
+					updateSV(input.Position)
+				elseif mode == "hue" then
+					updateHue(input.Position)
+				else
+					updateAlpha(input.Position)
+				end
+			end)
+		end
+
+		bind(svFrame, "sv")
+		bind(hueBar, "hue")
+		bind(alphaBar, "alpha")
+
+		repaint()
 	end
 
+	-- ===== 位置：贴在触发器旁边，横向左对齐、纵向上下翻 =====
 	local function updateGeometry()
-		if not panel then
+		if not panel or not window.Root then
 			return
 		end
 
@@ -314,24 +420,30 @@ return function(card, config)
 		panel.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
 	end
 
+	local function stopDrag()
+		dragging = false
+		dragMode = nil
+	end
+
 	function picker:Open()
 		if opened then
 			return
 		end
-		-- 同一时刻只允许一个浮层：先把别的关掉，避免两个面板叠在一起谁也点不动
+		-- 同一时刻只留一个浮层
 		if window._activeColorpicker and window._activeColorpicker ~= picker then
 			window._activeColorpicker:Close()
 		end
 		if window._activeDropdown then
 			window._activeDropdown:Close()
 		end
+
 		buildPanel()
 		opened = true
 		picker.Opened = true
-		draggingSV, draggingHue = false, false
+		stopDrag()
 		window._activeColorpicker = picker
-		repaint(state:Get(key))
 		panel.Visible = true
+		repaint()
 		updateGeometry()
 	end
 
@@ -341,7 +453,7 @@ return function(card, config)
 		end
 		opened = false
 		picker.Opened = false
-		draggingSV, draggingHue = false, false
+		stopDrag()
 		if panel then
 			panel.Visible = false
 		end
@@ -350,58 +462,67 @@ return function(card, config)
 		end
 	end
 
-	function picker:SetValue(color)
-		state:Set(key, color, true)
-	end
-
-	function picker:GetValue()
-		return state:Get(key)
-	end
-
-	function picker:OnChanged(callback)
-		return state:On(key, callback)
-	end
-
-	function picker:GetKey()
-		return key
-	end
-
-	function picker:Destroy()
-		picker:Close()
-		if panel then
-			panel:Destroy()
-			panel = nil
-		end
-		card.Frame:Destroy()
-	end
-
-	-- ===== 事件 =====
-	card.Registry:Connect(trigger.MouseButton1Click, function()
+	function picker:Toggle()
 		if opened then
 			picker:Close()
 		else
 			picker:Open()
 		end
+	end
+
+	-- ===== 状态 =====
+	state:Define(key, {
+		Default = defaultColor,
+		Save = config.Name ~= nil,
+		Normalize = function(color)
+			if typeof(color) == "Color3" then
+				return color
+			end
+			if type(color) == "table" and color.R ~= nil then
+				return Color3.new(color.R or 0, color.G or 0, color.B or 0)
+			end
+			return defaultColor
+		end,
+		Setter = function()
+			repaint()
+		end,
+		Action = function(color)
+			if type(config.Callback) == "function" then
+				config.Callback(color, getAlpha())
+			end
+		end,
+	})
+
+	state:Define(alphaKey, {
+		Default = defaultAlpha,
+		Save = config.Name ~= nil,
+		Normalize = clamp01,
+		Setter = function()
+			repaint()
+		end,
+	})
+
+	-- ===== 事件 =====
+	card.Registry:Connect(trigger.MouseButton1Click, function()
+		picker:Toggle()
 	end)
 
-	card.Registry:Connect(trigger:GetPropertyChangedSignal("AbsolutePosition"), function()
-		if opened then
-			updateGeometry()
+	card.Registry:Connect(UserInputService.InputChanged, function(input)
+		if not dragging then
+			return
 		end
-	end)
-
-	card.Registry:Connect(window.Root:GetPropertyChangedSignal("Position"), function()
-		if opened then
-			updateGeometry()
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
 		end
+		updateFromInput(input.Position)
 	end)
 
-	card.Registry:Connect(window.Root:GetPropertyChangedSignal("AbsoluteSize"), function()
-		if opened then
-			updateGeometry()
-		end
-	end)
+	card.Registry:Connect(UserInputService.InputEnded, stopDrag)
+	card.Registry:Connect(UserInputService.WindowFocusReleased, stopDrag)
 
+	-- 点浮层/触发器以外的地方 → 关闭（浮层本身是按钮，点它到不了这里）
 	card.Registry:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
 			return
@@ -430,42 +551,22 @@ return function(card, config)
 		picker:Close()
 	end)
 
-	local function mouseHeld()
-		local ok, held = pcall(function()
-			return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-		end)
-		return ok and held
-	end
-
-	card.Registry:Connect(UserInputService.InputChanged, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch
-		then
-			-- 自愈：已经松手却没收到 InputEnded（切窗口 / 弹系统菜单 / 别处抢焦点）时，
-			-- 立刻结束拖动，避免"光标黏在调色板里、鼠标一动颜色就乱跳"
-			if (draggingSV or draggingHue)
-				and input.UserInputType == Enum.UserInputType.MouseMovement
-				and not mouseHeld()
-			then
-				draggingSV, draggingHue = false, false
-				return
-			end
-
-			if draggingSV then
-				updateSV(input.Position)
-			elseif draggingHue then
-				updateHue(input.Position)
-			end
+	-- 跟着窗口移动 / 缩放 / 滚动
+	card.Registry:Connect(trigger:GetPropertyChangedSignal("AbsolutePosition"), function()
+		if opened then
+			updateGeometry()
 		end
 	end)
-
-	local function stopDragging()
-		draggingSV, draggingHue = false, false
-	end
-
-	card.Registry:Connect(UserInputService.InputEnded, stopDragging)
-	-- 切出游戏再切回来时，InputEnded 可能收不到；这里兜底
-	card.Registry:Connect(UserInputService.WindowFocusReleased, stopDragging)
+	card.Registry:Connect(window.Root:GetPropertyChangedSignal("Position"), function()
+		if opened then
+			updateGeometry()
+		end
+	end)
+	card.Registry:Connect(window.Root:GetPropertyChangedSignal("AbsoluteSize"), function()
+		if opened then
+			updateGeometry()
+		end
+	end)
 
 	card.Registry:Add(card.Window:OnTheme(function()
 		triggerStroke.Color = Theme.Border
@@ -473,10 +574,57 @@ return function(card, config)
 			panel.BackgroundColor3 = Theme.Panel
 			panel.BackgroundTransparency = Theme.PanelTransparency
 			picker._panelStroke.Color = Theme.Border
+			alphaBar.BackgroundColor3 = Theme.Bg
 		end
-		repaint(state:Get(key))
+		repaint()
 	end))
 
-	picker.Value = repaint
+	-- ===== 对外 API =====
+	function picker:SetValue(color, alpha)
+		state:Set(key, color, true)
+		if alpha ~= nil then
+			state:Set(alphaKey, alpha, true)
+		end
+	end
+
+	function picker:GetValue()
+		return state:Get(key)
+	end
+
+	function picker:SetAlpha(alpha)
+		state:Set(alphaKey, alpha, true)
+	end
+
+	function picker:GetAlpha()
+		return getAlpha()
+	end
+
+	function picker:OnChanged(callback)
+		local offColor = state:On(key, function(color)
+			callback(color, getAlpha())
+		end)
+		local offAlpha = state:On(alphaKey, function(alpha)
+			callback(getColor(), alpha)
+		end)
+		return function()
+			offColor()
+			offAlpha()
+		end
+	end
+
+	function picker:GetKey()
+		return key
+	end
+
+	function picker:Destroy()
+		picker:Close()
+		if panel then
+			panel:Destroy()
+			panel = nil
+		end
+		card.Frame:Destroy()
+	end
+
+	repaint()
 	return picker
 end

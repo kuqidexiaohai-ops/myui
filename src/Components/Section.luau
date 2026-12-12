@@ -273,4 +273,170 @@ function Section:Plot(config)
 	return element
 end
 
+-- ===== v0.21 新增：Iris 移植进来的控件 =====
+
+-- 数值拖动框：单击拖动 / 双击输入
+function Section:Drag(config)
+	local card = self:Card(config)
+	local element = require("../Elements/Drag")(card, config)
+	self:_index(config, card.Frame)
+	return element
+end
+
+function Section:Vector2(config)
+	local card = self:Card(config)
+	local element = require("../Elements/Vector")(card, config, 2)
+	self:_index(config, card.Frame)
+	return element
+end
+
+function Section:Vector3(config)
+	local card = self:Card(config)
+	local element = require("../Elements/Vector")(card, config, 3)
+	self:_index(config, card.Frame)
+	return element
+end
+
+-- 单选（分段控件）
+function Section:Radio(config)
+	local card = self:Card(config)
+	local element = require("../Elements/Radio")(card, config)
+	self:_index(config, card.Frame)
+	return element
+end
+
+-- 进度条（只读展示；传 Name 才进存档）
+function Section:ProgressBar(config)
+	config = config or {}
+	local element = require("../Elements/ProgressBar")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+-- 带标题的分隔线
+function Section:SeparatorText(config)
+	return require("../Elements/SeparatorText")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+end
+
+-- 紧凑按钮（小字号、20 高）
+function Section:SmallButton(config)
+	config = config or {}
+	config.Small = true
+	config.Height = tonumber(config.Height) or 20
+	return require("../Elements/Button")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+end
+
+-- 图标按钮（图标在左，可选文字）
+function Section:ImageButton(config)
+	local element = require("../Elements/ImageButton")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+-- 可选行：单选列表 / 布尔选中
+function Section:Selectable(config)
+	config = config or {}
+	local element = require("../Elements/Selectable")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+-- 柱状图（Plot 的 Bars 模式）
+function Section:Histogram(config)
+	config = config or {}
+	config.Bars = true
+	local element = require("../Elements/Plot")(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	self:_index(config, element.Frame)
+	return element
+end
+
+-- 缩进块：里面的控件整体右移（Iris 的 Indent）
+function Section:Indent(amount)
+	amount = tonumber(amount) or 10
+
+	local group = setmetatable({}, Section)
+	group.Tab = self.Tab
+	group.Frame = Creator.New("Frame", {
+		Name = "Indent",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = self.Body,
+	})
+	Creator.List(group.Frame, Tokens.Gap)
+
+	group.Body = Creator.New("Frame", {
+		Name = "Body",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = group.Frame,
+	}, {
+		Creator.New("UIPadding", {
+			PaddingLeft = UDim.new(0, amount),
+		}),
+	})
+	Creator.List(group.Body, Tokens.Gap)
+
+	return group
+end
+
+-- 同一行：把几个紧凑控件横着排（Iris 的 SameLine）
+function Section:Row(config)
+	config = config or {}
+
+	local justify = tostring(config.Justify or "Left")
+	local alignment = Enum.HorizontalAlignment[justify] or Enum.HorizontalAlignment.Left
+
+	local row = setmetatable({}, Section)
+	row.Tab = self.Tab
+	row.Order = 0
+	row.Frame = Creator.New("Frame", {
+		Name = "Row",
+		Size = UDim2.new(1, 0, 0, 26),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = self.Body,
+	}, {
+		Creator.New("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			HorizontalAlignment = alignment,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	local function nextOrder()
+		row.Order = row.Order + 1
+		return row.Order
+	end
+
+	function row:Button(buttonConfig)
+		buttonConfig = buttonConfig or {}
+		buttonConfig.AutoSize = buttonConfig.AutoSize ~= false
+		buttonConfig.Height = tonumber(buttonConfig.Height) or 26
+		buttonConfig.LayoutOrder = nextOrder()
+		return require("../Elements/Button")(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+	end
+
+	function row:SmallButton(buttonConfig)
+		buttonConfig = buttonConfig or {}
+		buttonConfig.Small = true
+		buttonConfig.AutoSize = buttonConfig.AutoSize ~= false
+		buttonConfig.Height = tonumber(buttonConfig.Height) or 20
+		buttonConfig.LayoutOrder = nextOrder()
+		return require("../Elements/Button")(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+	end
+
+	function row:ImageButton(buttonConfig)
+		buttonConfig = buttonConfig or {}
+		buttonConfig.Inline = buttonConfig.Inline ~= false
+		buttonConfig.LayoutOrder = nextOrder()
+		return require("../Elements/ImageButton")(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+	end
+
+	return row
+end
+
 return Section

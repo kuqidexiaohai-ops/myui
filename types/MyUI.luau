@@ -76,11 +76,74 @@ export type ColorpickerConfig = {
 	Name: string?,
 	Text: string?,
 	Default: Color3?,
-	Callback: ((color: Color3) -> ())?,
+	DefaultAlpha: number?,
+	Callback: ((color: Color3, alpha: number) -> ())?,
 }
 
 export type ButtonConfig = {
 	Text: string?,
+	Small: boolean?,
+	AutoSize: boolean?,
+	Width: number?,
+	Height: number?,
+	Callback: (() -> ())?,
+}
+
+export type DragConfig = {
+	Name: string?,
+	Text: string?,
+	Min: number?,
+	Max: number?,
+	Increment: number?,
+	Rounding: number?,
+	Width: number?,
+	Default: number?,
+	Callback: ((value: number) -> ())?,
+}
+
+export type VectorConfig = {
+	Name: string?,
+	Text: string?,
+	Min: number?,
+	Max: number?,
+	Increment: number?,
+	Rounding: number?,
+	FieldWidth: number?,
+	Default: Vector2 | Vector3?,
+	Callback: ((value: Vector2 | Vector3) -> ())?,
+}
+
+export type RadioConfig = {
+	Name: string?,
+	Text: string?,
+	Options: { any },
+	Default: any?,
+	Callback: ((value: any) -> ())?,
+}
+
+export type SelectableConfig = {
+	Name: string?,
+	Text: string?,
+	Value: any?,
+	Default: any?,
+	Callback: ((value: any) -> ())?,
+}
+
+export type ProgressBarConfig = {
+	Name: string?,
+	Text: string?,
+	Value: number?,
+	Default: number?,
+	Height: number?,
+}
+
+export type ImageButtonConfig = {
+	Image: string?,
+	Text: string?,
+	Width: number?,
+	Height: number?,
+	IconSize: number?,
+	Inline: boolean?,
 	Callback: (() -> ())?,
 }
 
@@ -131,12 +194,63 @@ export type Keybind = {
 
 export type Colorpicker = {
 	GetValue: (self: Colorpicker) -> Color3,
-	SetValue: (self: Colorpicker, value: Color3) -> (),
-	OnChanged: (self: Colorpicker, callback: (value: Color3) -> ()) -> (() -> ()),
+	SetValue: (self: Colorpicker, value: Color3, alpha: number?) -> (),
+	GetAlpha: (self: Colorpicker) -> number,
+	SetAlpha: (self: Colorpicker, alpha: number) -> (),
+	OnChanged: (self: Colorpicker, callback: (value: Color3, alpha: number) -> ()) -> (() -> ()),
 	Open: (self: Colorpicker) -> (),
 	Close: (self: Colorpicker) -> (),
 	GetKey: (self: Colorpicker) -> string,
 	Destroy: (self: Colorpicker) -> (),
+}
+
+export type Drag = {
+	GetValue: (self: Drag) -> number,
+	SetValue: (self: Drag, value: number) -> (),
+	BeginEdit: (self: Drag) -> (),
+	OnChanged: (self: Drag, callback: (value: number) -> ()) -> (() -> ()),
+	GetKey: (self: Drag) -> string,
+	Destroy: (self: Drag) -> (),
+}
+
+export type Vector = {
+	GetValue: (self: Vector) -> Vector2 | Vector3,
+	SetValue: (self: Vector, value: Vector2 | Vector3) -> (),
+	GetComponent: (self: Vector, index: number) -> number,
+	OnChanged: (self: Vector, callback: (value: Vector2 | Vector3) -> ()) -> (() -> ()),
+	GetKey: (self: Vector) -> string,
+	Destroy: (self: Vector) -> (),
+}
+
+export type Radio = {
+	GetValue: (self: Radio) -> any,
+	SetValue: (self: Radio, value: any) -> (),
+	OnChanged: (self: Radio, callback: (value: any) -> ()) -> (() -> ()),
+	GetKey: (self: Radio) -> string,
+	Destroy: (self: Radio) -> (),
+}
+
+export type Selectable = {
+	IsSelected: (self: Selectable) -> boolean,
+	SetSelected: (self: Selectable, selected: boolean) -> (),
+	GetValue: (self: Selectable) -> any,
+	GetKey: (self: Selectable) -> string,
+	Destroy: (self: Selectable) -> (),
+}
+
+export type ProgressBar = {
+	SetProgress: (self: ProgressBar, value: number) -> (),
+	GetProgress: (self: ProgressBar) -> number,
+	SetValue: (self: ProgressBar, value: number) -> (),
+	GetValue: (self: ProgressBar) -> number,
+	SetText: (self: ProgressBar, text: string) -> (),
+	Destroy: (self: ProgressBar) -> (),
+}
+
+export type Row = {
+	Button: (self: Row, config: ButtonConfig) -> { Frame: Instance },
+	SmallButton: (self: Row, config: ButtonConfig) -> { Frame: Instance },
+	ImageButton: (self: Row, config: ImageButtonConfig) -> { Frame: Instance },
 }
 
 export type Section = {
@@ -147,6 +261,18 @@ export type Section = {
 	Keybind: (self: Section, config: KeybindConfig) -> Keybind,
 	Colorpicker: (self: Section, config: ColorpickerConfig) -> Colorpicker,
 	Button: (self: Section, config: ButtonConfig) -> { Frame: Instance },
+	Drag: (self: Section, config: DragConfig) -> Drag,
+	Vector2: (self: Section, config: VectorConfig) -> Vector,
+	Vector3: (self: Section, config: VectorConfig) -> Vector,
+	Radio: (self: Section, config: RadioConfig) -> Radio,
+	Selectable: (self: Section, config: SelectableConfig) -> Selectable,
+	ProgressBar: (self: Section, config: ProgressBarConfig) -> ProgressBar,
+	SeparatorText: (self: Section, text: string | { Text: string }) -> { Frame: Instance },
+	SmallButton: (self: Section, config: ButtonConfig) -> { Frame: Instance },
+	ImageButton: (self: Section, config: ImageButtonConfig) -> { Frame: Instance },
+	Histogram: (self: Section, config: { [string]: any }) -> { Frame: Instance },
+	Indent: (self: Section, amount: number?) -> Section,
+	Row: (self: Section, config: { Justify: string? }?) -> Row,
 }
 
 export type Tab = {

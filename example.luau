@@ -1,6 +1,6 @@
 --!nocheck
 --[[
-    MyUI 使用示例（v0.6 · 全部控件 + 通知 + 水印 + 主题热切换 + 存档）
+    MyUI 使用示例（v0.21 · 全部控件 + 通知 + 水印 + 主题热切换 + 存档）
     ─────────────────────────────────────────────
     直接整段复制进执行器即可，不需要别的文件。
 
@@ -233,7 +233,98 @@ Showcase:Button {
 	end,
 }
 
--- ===== Tab 6：Settings（存档）=====
+-- ===== Tab 6：v0.21 新控件（Drag / Vector / Radio / Selectable / ProgressBar …）=====
+local Extra = Window:Tab { Name = "New" }
+local NewStuff = Extra:Section("数值")
+
+NewStuff:Drag {
+	Name = "new.drag",
+	Text = "平滑度（拖动 / 双击输入）",
+	Min = 0,
+	Max = 20,
+	Increment = 0.5,
+	Default = 5,
+}
+
+NewStuff:Vector2 {
+	Name = "new.offset",
+	Text = "屏幕偏移",
+	Default = Vector2.new(0, 0),
+}
+
+NewStuff:Vector3 {
+	Name = "new.velocity",
+	Text = "速度向量",
+	Increment = 0.1,
+	Default = Vector3.new(0, 0, 0),
+}
+
+NewStuff:SeparatorText("选择")
+
+NewStuff:Radio {
+	Name = "new.mode",
+	Text = "目标模式",
+	Options = { "最近", "头部", "随机" },
+	Default = "最近",
+}
+
+local TargetList = Extra:Section("列表")
+
+TargetList:Selectable { Text = "最近", Name = "new.target", Value = "nearest", Default = "nearest" }
+TargetList:Selectable { Text = "头部", Name = "new.target", Value = "head" }
+TargetList:Selectable { Text = "躯干（可多选的布尔行）", Name = "new.includeTorso" }
+
+TargetList:Colorpicker {
+	Name = "new.color",
+	Text = "颜色 + 透明度",
+	Default = Color3.fromRGB(255, 120, 90),
+	DefaultAlpha = 0.75,
+}
+
+Extra:SeparatorText("排版")
+
+local Indented = Extra:Indent(16)
+Indented:Toggle { Name = "new.indented", Text = "这一行缩进了 16px" }
+
+local ButtonRow = Extra:Row { Justify = "Left" }
+ButtonRow:Button { Text = "应用" }
+ButtonRow:SmallButton { Text = "重置" }
+ButtonRow:ImageButton { Image = "rbxasset://textures/ui/common/robux.png" }
+
+Extra:SmallButton {
+	Text = "小按钮（整行）",
+	Callback = function()
+		Library:Notify { Title = "SmallButton", Content = "小按钮也能整行用", Duration = 2 }
+	end,
+}
+
+Extra:ImageButton {
+	Image = "rbxasset://textures/ui/common/robux.png",
+	Text = "图标按钮（整行）",
+	Height = 32,
+	Callback = function()
+		Library:Notify { Title = "ImageButton", Content = "图标 + 文字", Duration = 2 }
+	end,
+}
+
+local Progress = Extra:ProgressBar { Text = "进度条演示", Value = 0.3 }
+local ProgressValue = 0.3
+Progress:SetProgress(ProgressValue)
+
+Extra:Row { Justify = "Left" }:Button {
+	Text = "进度 +20%",
+	Callback = function()
+		ProgressValue = math.min(ProgressValue + 0.2, 1)
+		Progress:SetProgress(ProgressValue)
+	end,
+}
+
+Extra:Histogram {
+	Values = { 3, 7, 2, 9, 5, 8 },
+	Height = 70,
+}
+
+-- ===== Tab 7：Settings（存档）=====
 local Settings = Window:Tab { Name = "Settings" }
 
 local Appearance = Settings:Section("Appearance")
