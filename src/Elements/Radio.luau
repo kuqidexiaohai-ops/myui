@@ -79,7 +79,7 @@ return function(card, config)
 			Size = UDim2.new(0, 0, 0, 20),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = Theme.AccentDim,
-			BackgroundTransparency = 0.46,
+			BackgroundTransparency = Theme.AccentDimTransparency,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = option.Text,

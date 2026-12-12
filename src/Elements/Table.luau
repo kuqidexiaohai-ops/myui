@@ -20,7 +20,7 @@ return function(parent, config, registry, window)
 		Name = "Table",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 160),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.5,
+		BackgroundTransparency = Theme.BgTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -36,7 +36,7 @@ return function(parent, config, registry, window)
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.6,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = root,
 	})

@@ -70,7 +70,7 @@ return function(parent, config, registry, window)
 		registry:Connect(frame.MouseEnter, function()
 			Motion.To(frame, {
 				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = 0.4,
+				BackgroundTransparency = Theme.AccentDimTransparency,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(frame.MouseLeave, function()

@@ -24,6 +24,7 @@ local Window = require("./Components/Window")
 local Toast = require("./Components/Toast")
 local SaveManager = require("./Addons/SaveManager")
 local ThemeEditor = require("./Addons/ThemeEditor")
+local ThemeLibrary = require("./Addons/ThemeLibrary")
 local Watermark = require("./Addons/Watermark")
 local Version = require("./Version")
 
@@ -252,6 +253,10 @@ function Library:Destroy()
 end
 
 Library.SaveManager = SaveManager.new(Library)
+Library.ThemeLibrary = ThemeLibrary.new(Library)
 Library.ThemeEditor = ThemeEditor.new(Library)
+
+-- 有默认主题就套上（下次启动自动生效）
+Library.ThemeLibrary:ApplyDefault()
 
 return Library

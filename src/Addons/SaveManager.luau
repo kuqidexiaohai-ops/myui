@@ -217,6 +217,37 @@ function SaveManager:List()
 	return out
 end
 
+function SaveManager:Exists(name)
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
+		return false
+	end
+	local ok, exists = pcall(self.IsFile, self:GetPath(name))
+	return ok and exists == true
+end
+
+function SaveManager:ClearAutoload()
+	if not self.HasFilesystem then
+		return false
+	end
+	pcall(self.WriteFile, self.Folder .. "/_autoload.txt", "")
+	return true
+end
+
+function SaveManager:GetAutoload()
+	if not self.HasFilesystem then
+		return nil
+	end
+	local path = self.Folder .. "/_autoload.txt"
+	local ok, name = pcall(self.ReadFile, path)
+	if ok and type(name) == "string" and name ~= "" then
+		return name
+	end
+	return nil
+end
+
 function SaveManager:SetAutoload(name)
 	if not self.HasFilesystem then
 		return false
@@ -246,7 +277,7 @@ end
 
 -- 生成一整套配置管理 UI（放到任意 Tab 里）
 function SaveManager:BuildSection(tab)
-	local section = tab:Section("Configs")
+	local section = tab:Section("配置")
 
 	local nameInput = section:Input {
 		Text = "配置名",
@@ -254,7 +285,7 @@ function SaveManager:BuildSection(tab)
 		Placeholder = "default",
 	}
 
-	local list = section:Dropdown { Text = "已有配置", Values = {} }
+	local list = section:Dropdown { Text = "已有配置", Values = {}, Searchable = true }
 
 	local function refresh()
 		local names = self:List()
@@ -265,30 +296,53 @@ function SaveManager:BuildSection(tab)
 	end
 
 	local function currentName()
-		return list:GetValue() or nameInput:GetValue()
+		local selected = list:GetValue()
+		if type(selected) == "string" and selected ~= "" then
+			return selected
+		end
+		return nameInput:GetValue()
 	end
 
 	section:Button {
-		Text = "保存",
+		Text = "创建配置",
 		Callback = function()
 			local name = nameInput:GetValue()
+			if name == "" then
+				self:Feedback(false, "配置名不能为空")
+				return
+			end
+			if self:Exists(name) then
+				self:Feedback(false, "「" .. name .. "」已存在，用覆盖配置")
+				return
+			end
 			local ok, err = self:Save(name)
-			self:Feedback(ok, ok and ("已保存: " .. name) or ("保存失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
 
 	section:Button {
-		Text = "读取",
+		Text = "加载配置",
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Load(name)
-			self:Feedback(ok, ok and ("已读取: " .. tostring(name)) or ("读取失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
+			refresh()
 		end,
 	}
 
 	section:Button {
-		Text = "删除",
+		Text = "覆盖配置",
+		Callback = function()
+			local name = currentName()
+			local ok, err = self:Save(name)
+			self:Feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	section:Button {
+		Text = "删除配置",
 		Callback = function()
 			local name = currentName()
 			local window = self.Library.Windows and self.Library.Windows[1]
@@ -321,6 +375,14 @@ function SaveManager:BuildSection(tab)
 			local name = currentName()
 			self:SetAutoload(name)
 			self:Feedback(true, "下次启动自动加载: " .. tostring(name))
+		end,
+	}
+
+	section:Button {
+		Text = "重置自动加载",
+		Callback = function()
+			self:ClearAutoload()
+			self:Feedback(true, "已取消自动加载")
 		end,
 	}
 

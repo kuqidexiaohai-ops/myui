@@ -328,7 +328,7 @@ return function(card, config)
 				Size = UDim2.new(1, -8, 0, 22),
 				Position = UDim2.fromOffset(4, 4),
 				BackgroundColor3 = Theme.AccentDim,
-				BackgroundTransparency = 0.5,
+				BackgroundTransparency = Theme.AccentDimTransparency,
 				BorderSizePixel = 0,
 				FontFace = Creator.Font(),
 				TextSize = Tokens.FontSizeSmall,
@@ -671,7 +671,7 @@ return function(card, config)
 			scroll.ScrollBarImageColor3 = Theme.Scrollbar
 			if searchBox then
 				searchBox.BackgroundColor3 = Theme.AccentDim
-				searchBox.BackgroundTransparency = 0.5
+				searchBox.BackgroundTransparency = Theme.AccentDimTransparency
 				searchBox.TextColor3 = Theme.Text
 				searchBox.PlaceholderColor3 = Theme.TextMuted
 			end

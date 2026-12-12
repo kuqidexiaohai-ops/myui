@@ -773,14 +773,53 @@ check("Dark / Light 纯色背景", function()
 	Library:SetTheme("Dark")
 end)
 
-check("半透明颜色与强调色同源", function()
+check("主题全不透明", function()
 	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90))
-	local accent = Library.Theme.Accent
-	local dim = Library.Theme.AccentDim
-	local tab = Library.Theme.Tab
+	local theme = Library.Theme
 
-	assert(dim.R == accent.R and dim.G == accent.G and dim.B == accent.B, "半透明色应该和强调色同色")
-	assert(tab.R == accent.R and tab.G == accent.G and tab.B == accent.B, "Tab 色应该和强调色同色")
+	assert(theme.BgTransparency == 0, "窗口背景还有透明度")
+	assert(theme.PanelTransparency == 0, "浮层还有透明度")
+	assert(theme.BorderTransparency == 0, "边框还有透明度")
+	assert(theme.AccentDimTransparency == 0, "强调色底还有透明度")
+	assert(theme.TabTransparency == 0, "Tab 还有透明度")
+	assert(theme.TabActiveTransparency == 0, "选中 Tab 还有透明度")
+	assert(theme.SeparatorTransparency == 0, "分隔线还有透明度")
+
+	-- 半透明变体是同色系混出来的实色，不应再等于纯强调色
+	local accent = theme.Accent
+	local dim = theme.AccentDim
+	assert(dim.R ~= accent.R or dim.G ~= accent.G or dim.B ~= accent.B, "强调色底应该是混色后的实色")
+
+	Library:SetTheme("Dark")
+	for _, name in ipairs({ "Dark", "Light" }) do
+		Library:SetTheme(name)
+		assert(Library.Theme.BgTransparency == 0, name .. " 背景还有透明度")
+		assert(Library.Theme.PanelTransparency == 0, name .. " 浮层还有透明度")
+		assert(Library.Theme.TabTransparency == 0, name .. " Tab 还有透明度")
+	end
+	Library:SetTheme("Dark")
+end)
+
+check("主题文件：创建 / 加载 / 默认 / 删除", function()
+	local library = Library.ThemeLibrary
+	assert(library ~= nil, "ThemeLibrary 没挂上")
+
+	Library:ApplyBaseColor(Color3.fromRGB(200, 80, 60))
+	assert(library:Save("SmokeTheme"), "保存失败")
+
+	local found = false
+	for _, name in ipairs(library:List()) do
+		if name == "SmokeTheme" then
+			found = true
+		end
+	end
+	assert(found, "主题列表里没有新主题")
+
+	assert(library:Load("SmokeTheme"), "加载失败")
+	assert(library:SetDefault("SmokeTheme"), "设默认失败")
+	assert(library:GetDefault() == "SmokeTheme", "默认主题没记录")
+	assert(library:ClearDefault(), "清默认失败")
+	assert(library:Delete("SmokeTheme"), "删除失败")
 
 	Library:SetTheme("Dark")
 end)

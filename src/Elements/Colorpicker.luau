@@ -77,6 +77,7 @@ return function(card, config)
 	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
 
 	local panel
+	local blocker
 	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
 	local opened = false
 	local dragging = false
@@ -181,6 +182,19 @@ return function(card, config)
 	end
 
 	local function updateFromInput(position)
+		-- 只在浮层范围内（含 10px 容差）响应拖动：
+		-- 拖到浮层外面时不再改颜色，也不会继续拖动
+		if not panel then
+			return
+		end
+		local absolute = panel.AbsolutePosition
+		local size = panel.AbsoluteSize
+		local insideX = position.X >= absolute.X - 10 and position.X <= absolute.X + size.X + 10
+		local insideY = position.Y >= absolute.Y - 10 and position.Y <= absolute.Y + size.Y + 10
+		if not (insideX and insideY) then
+			return
+		end
+
 		if dragMode == "sv" then
 			updateSV(position)
 		elseif dragMode == "hue" then
@@ -214,6 +228,24 @@ return function(card, config)
 		Creator.Corner(panel, Tokens.Radius)
 		picker.Panel = panel
 		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+
+		-- 打开时盖住整个窗口：挡住后面所有控件的点击，避免"在浮层上滑动，外面的控件也跟着动"
+		blocker = Creator.New("TextButton", {
+			Name = "ColorpickerBlocker",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
+			Visible = false,
+			ZIndex = 20,
+			Parent = window.Overlay,
+		})
+		card.Registry:Connect(blocker.InputBegan, function()
+			picker:Close()
+		end)
 
 		-- 饱和度 / 明度方块
 		svFrame = Creator.New("TextButton", {
@@ -443,6 +475,9 @@ return function(card, config)
 		stopDrag()
 		window._activeColorpicker = picker
 		panel.Visible = true
+		if blocker then
+			blocker.Visible = true
+		end
 		repaint()
 		updateGeometry()
 	end
@@ -456,6 +491,9 @@ return function(card, config)
 		stopDrag()
 		if panel then
 			panel.Visible = false
+		end
+		if blocker then
+			blocker.Visible = false
 		end
 		if window._activeColorpicker == picker then
 			window._activeColorpicker = nil
@@ -621,6 +659,10 @@ return function(card, config)
 		if panel then
 			panel:Destroy()
 			panel = nil
+		end
+		if blocker then
+			blocker:Destroy()
+			blocker = nil
 		end
 		card.Frame:Destroy()
 	end

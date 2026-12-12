@@ -25,7 +25,7 @@ return function(parent, config, registry, window)
 		Name = "ProgressBar",
 		Size = UDim2.new(1, 0, 0, height),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = parent,

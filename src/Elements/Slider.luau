@@ -41,7 +41,7 @@ return function(card, config)
 		Name = "Rail",
 		Size = UDim2.fromOffset(110, 4),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		LayoutOrder = 2,
 		Parent = card.Slot,

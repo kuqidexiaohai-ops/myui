@@ -31,7 +31,7 @@ return function(card, config)
 		Size = UDim2.fromOffset(12, 12),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Theme.Text,
-		BackgroundTransparency = 0.4,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = track,
 	})

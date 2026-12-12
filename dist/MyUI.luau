@@ -1,8 +1,8 @@
 --!nocheck
 --[[
-    MyUI v0.21.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-12 10:08 UTC
-    模块数量: 49
+    MyUI v0.22.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-12 11:48 UTC
+    模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
 
@@ -37,21 +37,22 @@ __M[1] = function() --[[ init ]]
       Safe         用户回调统一保护（出错不会炸 UI）
 ]]
 
-local Theme = __require(45)
-local ThemeManager = __require(24)
-local ThemeFactory = __require(23)
-local Tokens = __require(48)
-local Creator = __require(14)
-local Env = __require(16)
-local State = __require(22)
-local Safe = __require(20)
-local Device = __require(15)
-local Window = __require(13)
-local Toast = __require(12)
+local Theme = __require(46)
+local ThemeManager = __require(25)
+local ThemeFactory = __require(24)
+local Tokens = __require(49)
+local Creator = __require(15)
+local Env = __require(17)
+local State = __require(23)
+local Safe = __require(21)
+local Device = __require(16)
+local Window = __require(14)
+local Toast = __require(13)
 local SaveManager = __require(2)
 local ThemeEditor = __require(3)
-local Watermark = __require(4)
-local Version = __require(49)
+local ThemeLibrary = __require(4)
+local Watermark = __require(5)
+local Version = __require(50)
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -278,7 +279,11 @@ function Library:Destroy()
 end
 
 Library.SaveManager = SaveManager.new(Library)
+Library.ThemeLibrary = ThemeLibrary.new(Library)
 Library.ThemeEditor = ThemeEditor.new(Library)
+
+-- 有默认主题就套上（下次启动自动生效）
+Library.ThemeLibrary:ApplyDefault()
 
 return Library
 end
@@ -298,8 +303,8 @@ __M[2] = function() --[[ Addons/SaveManager ]]
         Library.SaveManager:LoadAutoload()
 ]]
 
-local Env = __require(16)
-local Serializer = __require(21)
+local Env = __require(17)
+local Serializer = __require(22)
 
 local SaveManager = {}
 SaveManager.__index = SaveManager
@@ -503,6 +508,37 @@ function SaveManager:List()
 	return out
 end
 
+function SaveManager:Exists(name)
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
+		return false
+	end
+	local ok, exists = pcall(self.IsFile, self:GetPath(name))
+	return ok and exists == true
+end
+
+function SaveManager:ClearAutoload()
+	if not self.HasFilesystem then
+		return false
+	end
+	pcall(self.WriteFile, self.Folder .. "/_autoload.txt", "")
+	return true
+end
+
+function SaveManager:GetAutoload()
+	if not self.HasFilesystem then
+		return nil
+	end
+	local path = self.Folder .. "/_autoload.txt"
+	local ok, name = pcall(self.ReadFile, path)
+	if ok and type(name) == "string" and name ~= "" then
+		return name
+	end
+	return nil
+end
+
 function SaveManager:SetAutoload(name)
 	if not self.HasFilesystem then
 		return false
@@ -532,7 +568,7 @@ end
 
 -- 生成一整套配置管理 UI（放到任意 Tab 里）
 function SaveManager:BuildSection(tab)
-	local section = tab:Section("Configs")
+	local section = tab:Section("配置")
 
 	local nameInput = section:Input {
 		Text = "配置名",
@@ -540,7 +576,7 @@ function SaveManager:BuildSection(tab)
 		Placeholder = "default",
 	}
 
-	local list = section:Dropdown { Text = "已有配置", Values = {} }
+	local list = section:Dropdown { Text = "已有配置", Values = {}, Searchable = true }
 
 	local function refresh()
 		local names = self:List()
@@ -551,30 +587,53 @@ function SaveManager:BuildSection(tab)
 	end
 
 	local function currentName()
-		return list:GetValue() or nameInput:GetValue()
+		local selected = list:GetValue()
+		if type(selected) == "string" and selected ~= "" then
+			return selected
+		end
+		return nameInput:GetValue()
 	end
 
 	section:Button {
-		Text = "保存",
+		Text = "创建配置",
 		Callback = function()
 			local name = nameInput:GetValue()
+			if name == "" then
+				self:Feedback(false, "配置名不能为空")
+				return
+			end
+			if self:Exists(name) then
+				self:Feedback(false, "「" .. name .. "」已存在，用覆盖配置")
+				return
+			end
 			local ok, err = self:Save(name)
-			self:Feedback(ok, ok and ("已保存: " .. name) or ("保存失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
 			refresh()
 		end,
 	}
 
 	section:Button {
-		Text = "读取",
+		Text = "加载配置",
 		Callback = function()
 			local name = currentName()
 			local ok, err = self:Load(name)
-			self:Feedback(ok, ok and ("已读取: " .. tostring(name)) or ("读取失败: " .. tostring(err)))
+			self:Feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
+			refresh()
 		end,
 	}
 
 	section:Button {
-		Text = "删除",
+		Text = "覆盖配置",
+		Callback = function()
+			local name = currentName()
+			local ok, err = self:Save(name)
+			self:Feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	section:Button {
+		Text = "删除配置",
 		Callback = function()
 			local name = currentName()
 			local window = self.Library.Windows and self.Library.Windows[1]
@@ -610,6 +669,14 @@ function SaveManager:BuildSection(tab)
 		end,
 	}
 
+	section:Button {
+		Text = "重置自动加载",
+		Callback = function()
+			self:ClearAutoload()
+			self:Feedback(true, "已取消自动加载")
+		end,
+	}
+
 	refresh()
 	return section
 end
@@ -630,7 +697,7 @@ __M[3] = function() --[[ Addons/ThemeEditor ]]
       Library:ApplyBaseColor(Color3.fromRGB(120, 180, 255))
 ]]
 
-local Theme = __require(45)
+local Theme = __require(46)
 
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
@@ -655,6 +722,8 @@ function ThemeEditor:Reset()
 end
 
 function ThemeEditor:Build(tab)
+	local library = self.Library
+	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
 	-- 模式：Dark = 纯黑底，Light = 纯白底
@@ -662,7 +731,7 @@ function ThemeEditor:Build(tab)
 	local mode = section:Dropdown {
 		Text = "模式",
 		Values = { "Dark", "Light" },
-		Default = (self.Library:GetTheme() == "Light") and "Light" or "Dark",
+		Default = (library:GetTheme() == "Light") and "Light" or "Dark",
 	}
 
 	picker = section:Colorpicker {
@@ -676,73 +745,368 @@ function ThemeEditor:Build(tab)
 	self.Mode = mode
 
 	mode:OnChanged(function(name)
-		self.Library:SetTheme(name)
+		library:SetTheme(name)
 		picker:SetValue(Theme.Accent)
 	end)
 
-	local nameInput = section:Input {
-		Text = "主题名称",
-		Default = "MyTheme",
-		MaxLength = 24,
-		Finished = true,
-	}
-
 	section:Button {
-		Text = "保存为自定义主题",
-		Callback = function()
-			local name = nameInput:GetValue()
-			if name == "" then
-				name = "MyTheme"
-			end
-
-			local copy = {}
-			for key, value in pairs(Theme) do
-				copy[key] = value
-			end
-			self.Library:RegisterTheme(name, copy)
-			self.Library:SetTheme(name)
-
-			if type(self.Library.Notify) == "function" then
-				self.Library:Notify {
-					Title = "主题已保存",
-					Content = name .. " · 用 Library:SetTheme(\"" .. name .. "\") 切回",
-					Duration = 4,
-					Type = "success",
-				}
-			end
-		end,
-	}
-
-	section:Button {
-		Text = "还原默认",
+		Text = "还原当前模式",
 		Callback = function()
 			self:Reset()
 			picker:SetValue(Theme.Accent)
 		end,
 	}
 
-	section:Button {
-		Text = "导出为 Lua 代码（看控制台）",
+	-- ===== 主题文件操作 =====
+	local themeSection = tab:Section("主题文件")
+
+	local nameInput = themeSection:Input {
+		Text = "主题名",
+		Default = "MyTheme",
+		MaxLength = 24,
+		Finished = true,
+	}
+
+	local themeList = themeSection:Dropdown { Text = "已有主题", Values = {}, Searchable = true }
+
+	local function refresh()
+		local names = themeLibrary:List()
+		themeList:SetValues(names)
+		if #names > 0 and themeList:GetValue() == nil then
+			themeList:SetValue(names[1])
+		end
+	end
+
+	local function targetName()
+		return themeList:GetValue() or nameInput:GetValue()
+	end
+
+	local function feedback(ok, message)
+		if type(library.Notify) == "function" then
+			pcall(function()
+				library:Notify {
+					Title = ok and "主题" or "主题失败",
+					Content = message,
+					Duration = ok and 3 or 5,
+					Type = ok and "success" or "error",
+				}
+			end)
+		end
+		print("[MyUI] " .. message)
+	end
+
+	themeSection:Button {
+		Text = "创建主题",
 		Callback = function()
-			local lines = { "return {" }
-			for _, key in ipairs({ "Accent", "Bg", "Panel", "Border", "TitleBg", "TitleBgActive", "Text", "TextMuted", "AccentDim", "Tab", "TabActive", "RowHover", "Separator", "Scrollbar" }) do
-				local r, g, b = toRGB(Theme[key])
-				table.insert(lines, string.format("\t%s = Color3.fromRGB(%d, %d, %d),", key, r, g, b))
+			local name = nameInput:GetValue()
+			if name == "" then
+				feedback(false, "主题名不能为空")
+				return
 			end
-			table.insert(lines, "}")
-			print("----- 把下面这段贴到 src/Themes/ 里 -----")
-			print(table.concat(lines, "\n"))
-			print("---------------------------------------")
+			if themeLibrary:Exists(name) then
+				feedback(false, "「" .. name .. "」已存在，用覆盖主题")
+				return
+			end
+			local ok, err = themeLibrary:Save(name)
+			feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
+			refresh()
 		end,
 	}
 
+	themeSection:Button {
+		Text = "加载主题",
+		Callback = function()
+			local name = targetName()
+			local ok, err = themeLibrary:Load(name)
+			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
+			picker:SetValue(Theme.Accent)
+		end,
+	}
+
+	themeSection:Button {
+		Text = "覆盖主题",
+		Callback = function()
+			local name = targetName()
+			local ok, err = themeLibrary:Save(name)
+			feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	themeSection:Button {
+		Text = "删除主题",
+		Callback = function()
+			local name = targetName()
+			local ok, err = themeLibrary:Delete(name)
+			feedback(ok, ok and ("已删除: " .. tostring(name)) or ("删除失败: " .. tostring(err)))
+			refresh()
+		end,
+	}
+
+	themeSection:Button {
+		Text = "设为默认主题",
+		Callback = function()
+			local name = targetName()
+			if not themeLibrary:Exists(name) then
+				feedback(false, "主题不存在: " .. tostring(name))
+				return
+			end
+			local ok = themeLibrary:SetDefault(name)
+			feedback(ok, ok and ("下次启动使用: " .. name) or "设置失败")
+		end,
+	}
+
+	themeSection:Button {
+		Text = "重置默认主题",
+		Callback = function()
+			themeLibrary:ClearDefault()
+			library:SetTheme("Dark")
+			picker:SetValue(Theme.Accent)
+			feedback(true, "已恢复默认（Dark）")
+		end,
+	}
+
+	refresh()
 	return self
 end
 
 return ThemeEditor
 end
 
-__M[4] = function() --[[ Addons/Watermark ]]
+__M[4] = function() --[[ Addons/ThemeLibrary ]]
+--!nocheck
+--[[
+    ThemeLibrary · 自定义主题的存取
+
+    和 SaveManager 一套思路：一个主题一个文件，另有 _default.txt 记录默认主题。
+    依赖执行器的 writefile / readfile / isfile / makefolder / listfiles / delfile；
+    没有文件系统时所有操作都会明确返回 false + 原因，不会静默。
+
+    用法：
+        Library.ThemeLibrary:SetFolder("MyUI/themes")
+        Library.ThemeLibrary:Save("Neon")       -- 用当前调色板创建/覆盖
+        Library.ThemeLibrary:Load("Neon")
+        Library.ThemeLibrary:List()
+        Library.ThemeLibrary:SetDefault("Neon")
+        Library.ThemeLibrary:ApplyDefault()
+]]
+
+local Env = __require(17)
+local Serializer = __require(22)
+
+local ThemeLibrary = {}
+ThemeLibrary.__index = ThemeLibrary
+
+function ThemeLibrary.new(library)
+	local self = setmetatable({}, ThemeLibrary)
+
+	self.Library = library
+	self.Folder = "MyUI/themes"
+	self.Extension = ".luau"
+	self.ExtensionLength = 5
+
+	self.WriteFile = Env.Global("writefile")
+	self.ReadFile = Env.Global("readfile")
+	self.IsFile = Env.Global("isfile")
+	self.IsFolder = Env.Global("isfolder")
+	self.MakeFolder = Env.Global("makefolder")
+	self.ListFiles = Env.Global("listfiles")
+	self.DeleteFile = Env.Global("delfile")
+
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+
+	return self
+end
+
+function ThemeLibrary:SetFolder(folder)
+	if type(folder) == "string" and folder ~= "" then
+		self.Folder = folder
+	end
+	return self
+end
+
+function ThemeLibrary:GetPath(name)
+	return self.Folder .. "/" .. name .. self.Extension
+end
+
+function ThemeLibrary:EnsureFolder()
+	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
+		return
+	end
+	local path = ""
+	for _, part in ipairs(string.split(self.Folder, "/")) do
+		if part ~= "" then
+			path = (path == "") and part or (path .. "/" .. part)
+			local exists = false
+			if type(self.IsFolder) == "function" then
+				local ok, result = pcall(self.IsFolder, path)
+				exists = ok and result == true
+			end
+			if not exists then
+				pcall(self.MakeFolder, path)
+			end
+		end
+	end
+end
+
+function ThemeLibrary:List()
+	local out = {}
+	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
+		return out
+	end
+
+	local ok, files = pcall(self.ListFiles, self.Folder)
+	if not ok or type(files) ~= "table" then
+		return out
+	end
+
+	for _, entry in ipairs(files) do
+		local name = tostring(entry)
+		local slash = string.find(name, "/", 1, true)
+		if slash then
+			name = string.sub(name, slash + 1)
+		end
+		if #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
+			out[#out + 1] = string.sub(name, 1, #name - self.ExtensionLength)
+		end
+	end
+
+	table.sort(out)
+	return out
+end
+
+function ThemeLibrary:Exists(name)
+	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
+		return false
+	end
+	local ok, exists = pcall(self.IsFile, self:GetPath(name))
+	return ok and exists == true
+end
+
+-- 把当前调色板存成主题文件
+function ThemeLibrary:Save(name)
+	if not self.HasFilesystem then
+		return false, "执行器没有 writefile，无法保存"
+	end
+	if type(name) ~= "string" or name == "" then
+		return false, "主题名不能为空"
+	end
+
+	self:EnsureFolder()
+
+	local palette = {}
+	for key, value in pairs(self.Library.Theme) do
+		palette[key] = value
+	end
+
+	local encoded, encodeError = Serializer.Encode({
+		version = self.Library.Version,
+		saved = os.time(),
+		palette = palette,
+	})
+	if not encoded then
+		return false, "序列化失败: " .. tostring(encodeError)
+	end
+
+	local ok, err = pcall(self.WriteFile, self:GetPath(name), encoded)
+	if not ok then
+		return false, "写入失败: " .. tostring(err)
+	end
+
+	return true
+end
+
+function ThemeLibrary:Load(name)
+	if not self.HasFilesystem then
+		return false, "执行器没有 readfile，无法读取"
+	end
+	if type(name) ~= "string" or name == "" then
+		return false, "主题名不能为空"
+	end
+
+	if not self:Exists(name) then
+		return false, "主题不存在: " .. name
+	end
+
+	local readOk, content = pcall(self.ReadFile, self:GetPath(name))
+	if not readOk or type(content) ~= "string" then
+		return false, "读取失败: " .. tostring(content)
+	end
+
+	local data, decodeError = Serializer.Decode(content)
+	if not data or type(data) ~= "table" or type(data.palette) ~= "table" then
+		return false, "文件格式不正确: " .. tostring(decodeError)
+	end
+
+	self.Library:RegisterTheme(name, data.palette)
+	return self.Library:SetTheme(name)
+end
+
+function ThemeLibrary:Delete(name)
+	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
+		return false, "执行器没有 delfile，无法删除"
+	end
+	if not self:Exists(name) then
+		return false, "主题不存在: " .. tostring(name)
+	end
+	local ok, err = pcall(self.DeleteFile, self:GetPath(name))
+	if not ok then
+		return false, "删除失败: " .. tostring(err)
+	end
+	return true
+end
+
+function ThemeLibrary:SetDefault(name)
+	if not self.HasFilesystem then
+		return false, "没有文件系统"
+	end
+	self:EnsureFolder()
+	local ok = pcall(self.WriteFile, self.Folder .. "/_default.txt", tostring(name or ""))
+	return ok
+end
+
+function ThemeLibrary:GetDefault()
+	if not self.HasFilesystem then
+		return nil
+	end
+	local path = self.Folder .. "/_default.txt"
+	if type(self.IsFile) == "function" then
+		local existsOk, exists = pcall(self.IsFile, path)
+		if not existsOk or not exists then
+			return nil
+		end
+	end
+	local ok, name = pcall(self.ReadFile, path)
+	if ok and type(name) == "string" and name ~= "" then
+		return name
+	end
+	return nil
+end
+
+function ThemeLibrary:ClearDefault()
+	if not self.HasFilesystem then
+		return false
+	end
+	pcall(self.WriteFile, self.Folder .. "/_default.txt", "")
+	return true
+end
+
+-- 启动时调用：有默认主题就套上
+function ThemeLibrary:ApplyDefault()
+	local name = self:GetDefault()
+	if not name then
+		return false
+	end
+	if not self:Exists(name) then
+		return false
+	end
+	return self:Load(name)
+end
+
+return ThemeLibrary
+end
+
+__M[5] = function() --[[ Addons/Watermark ]]
 --!nocheck
 --[[
     Watermark · 角落信息条（FPS / Ping / 版本 / 用户名），可拖动
@@ -752,10 +1116,10 @@ __M[4] = function() --[[ Addons/Watermark ]]
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local Env = __require(16)
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Env = __require(17)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local Watermark = {}
 
@@ -944,16 +1308,16 @@ end
 return Watermark
 end
 
-__M[5] = function() --[[ Components/Backdrop ]]
+__M[6] = function() --[[ Components/Backdrop ]]
 --!nocheck
 --[[
     Backdrop · 窗口底板（A 风格：纯色 + 1px 描边 + 直角）
     返回 { Frame, Stroke }，方便主题热切换时改颜色。
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(config)
 	local frame = Creator.New("Frame", {
@@ -974,7 +1338,7 @@ return function(config)
 end
 end
 
-__M[6] = function() --[[ Components/Card ]]
+__M[7] = function() --[[ Components/Card ]]
 --!nocheck
 --[[
     Card · 一行设置的壳
@@ -983,11 +1347,11 @@ __M[6] = function() --[[ Components/Card ]]
     └──────────────────────────────────────────────┘
 ]]
 
-local Creator = __require(14)
-local Device = __require(15)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Device = __require(16)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, library, window)
 	local padding = Device.Padding()
@@ -1054,7 +1418,7 @@ return function(parent, config, registry, library, window)
 end
 end
 
-__M[7] = function() --[[ Components/ContextMenu ]]
+__M[8] = function() --[[ Components/ContextMenu ]]
 --!nocheck
 --[[
     ContextMenu · 右键菜单（窗口内）
@@ -1063,11 +1427,11 @@ __M[7] = function() --[[ Components/ContextMenu ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Env = __require(16)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Env = __require(17)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local ROW_HEIGHT = 24
 local WIDTH = 110
@@ -1159,7 +1523,7 @@ return function(window)
 			window._reg:Connect(row.MouseButton1Click, function()
 				close()
 				if type(item.Callback) == "function" then
-					__require(20).Call(item.Callback)
+					__require(21).Call(item.Callback)
 				end
 			end)
 		end
@@ -1255,7 +1619,7 @@ return function(window)
 end
 end
 
-__M[8] = function() --[[ Components/Dialog ]]
+__M[9] = function() --[[ Components/Dialog ]]
 --!nocheck
 --[[
     Dialog · 确认弹窗
@@ -1273,10 +1637,10 @@ __M[8] = function() --[[ Components/Dialog ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local Dialog = {}
 Dialog.__index = Dialog
@@ -1444,7 +1808,7 @@ return function(window)
 				local callback = buttonConfig.Callback
 				dialog:Close()
 				if type(callback) == "function" then
-					__require(20).Call(callback)
+					__require(21).Call(callback)
 				end
 			end)
 
@@ -1483,7 +1847,7 @@ return function(window)
 end
 end
 
-__M[9] = function() --[[ Components/Search ]]
+__M[10] = function() --[[ Components/Search ]]
 --!nocheck
 --[[
     Search · 窗口内搜索视图
@@ -1495,11 +1859,11 @@ __M[9] = function() --[[ Components/Search ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Device = __require(15)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Device = __require(16)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local ROW_HEIGHT = 26
 local MAX_ROWS = 10
@@ -1857,7 +2221,7 @@ return function(window)
 end
 end
 
-__M[10] = function() --[[ Components/Section ]]
+__M[11] = function() --[[ Components/Section ]]
 --!nocheck
 --[[
     Section · 分组（一个标题 + 一串 Card）
@@ -1866,9 +2230,9 @@ __M[10] = function() --[[ Components/Section ]]
         sec:Toggle{ Text = "Enabled" }
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local Section = {}
 Section.__index = Section
@@ -1941,66 +2305,66 @@ function Section:_index(config, frame)
 end
 
 function Section:Card(config)
-	local Card = __require(6)
+	local Card = __require(7)
 	return Card(self.Body, config, self.Tab.Window._reg, self.Tab.Window.Library, self.Tab.Window)
 end
 
 function Section:Toggle(config)
 	local card = self:Card(config)
-	local element = __require(42)(card, config)
+	local element = __require(43)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Slider(config)
 	local card = self:Card(config)
-	local element = __require(40)(card, config)
+	local element = __require(41)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Dropdown(config)
 	local card = self:Card(config)
-	local element = __require(29)(card, config)
+	local element = __require(30)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Input(config)
 	local card = self:Card(config)
-	local element = __require(32)(card, config)
+	local element = __require(33)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Keybind(config)
 	local card = self:Card(config)
-	local element = __require(33)(card, config)
+	local element = __require(34)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Colorpicker(config)
 	local card = self:Card(config)
-	local element = __require(26)(card, config)
+	local element = __require(27)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Button(config)
-	local button = __require(25)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local button = __require(26)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, button.Frame)
 	return button
 end
 
 function Section:Paragraph(config)
-	local paragraph = __require(34)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local paragraph = __require(35)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, paragraph.Frame)
 	return paragraph
 end
 
 function Section:Divider()
-	return __require(27)(self.Body, self.Tab.Window, self.Tab.Window._reg)
+	return __require(28)(self.Body, self.Tab.Window, self.Tab.Window._reg)
 end
 
 -- 可折叠分组：行内下拉，展开后里面可以继续放控件
@@ -2110,25 +2474,25 @@ function Section:Group(config)
 end
 
 function Section:Image(config)
-	local element = __require(30)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(31)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
 
 function Section:Table(config)
-	local element = __require(41)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(42)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
 
 function Section:Tree(config)
-	local element = __require(43)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(44)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
 
 function Section:Plot(config)
-	local element = __require(35)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(36)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
@@ -2138,21 +2502,21 @@ end
 -- 数值拖动框：单击拖动 / 双击输入
 function Section:Drag(config)
 	local card = self:Card(config)
-	local element = __require(28)(card, config)
+	local element = __require(29)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Vector2(config)
 	local card = self:Card(config)
-	local element = __require(44)(card, config, 2)
+	local element = __require(45)(card, config, 2)
 	self:_index(config, card.Frame)
 	return element
 end
 
 function Section:Vector3(config)
 	local card = self:Card(config)
-	local element = __require(44)(card, config, 3)
+	local element = __require(45)(card, config, 3)
 	self:_index(config, card.Frame)
 	return element
 end
@@ -2160,7 +2524,7 @@ end
 -- 单选（分段控件）
 function Section:Radio(config)
 	local card = self:Card(config)
-	local element = __require(37)(card, config)
+	local element = __require(38)(card, config)
 	self:_index(config, card.Frame)
 	return element
 end
@@ -2168,14 +2532,14 @@ end
 -- 进度条（只读展示；传 Name 才进存档）
 function Section:ProgressBar(config)
 	config = config or {}
-	local element = __require(36)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(37)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
 
 -- 带标题的分隔线
 function Section:SeparatorText(config)
-	return __require(39)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	return __require(40)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 end
 
 -- 紧凑按钮（小字号、20 高）
@@ -2183,12 +2547,12 @@ function Section:SmallButton(config)
 	config = config or {}
 	config.Small = true
 	config.Height = tonumber(config.Height) or 20
-	return __require(25)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	return __require(26)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 end
 
 -- 图标按钮（图标在左，可选文字）
 function Section:ImageButton(config)
-	local element = __require(31)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(32)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
@@ -2196,7 +2560,7 @@ end
 -- 可选行：单选列表 / 布尔选中
 function Section:Selectable(config)
 	config = config or {}
-	local element = __require(38)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(39)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
@@ -2205,7 +2569,7 @@ end
 function Section:Histogram(config)
 	config = config or {}
 	config.Bars = true
-	local element = __require(35)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
+	local element = __require(36)(self.Body, config, self.Tab.Window._reg, self.Tab.Window)
 	self:_index(config, element.Frame)
 	return element
 end
@@ -2277,7 +2641,7 @@ function Section:Row(config)
 		buttonConfig.AutoSize = buttonConfig.AutoSize ~= false
 		buttonConfig.Height = tonumber(buttonConfig.Height) or 26
 		buttonConfig.LayoutOrder = nextOrder()
-		return __require(25)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+		return __require(26)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
 	end
 
 	function row:SmallButton(buttonConfig)
@@ -2286,14 +2650,14 @@ function Section:Row(config)
 		buttonConfig.AutoSize = buttonConfig.AutoSize ~= false
 		buttonConfig.Height = tonumber(buttonConfig.Height) or 20
 		buttonConfig.LayoutOrder = nextOrder()
-		return __require(25)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+		return __require(26)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
 	end
 
 	function row:ImageButton(buttonConfig)
 		buttonConfig = buttonConfig or {}
 		buttonConfig.Inline = buttonConfig.Inline ~= false
 		buttonConfig.LayoutOrder = nextOrder()
-		return __require(31)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
+		return __require(32)(row.Frame, buttonConfig, row.Tab.Window._reg, row.Tab.Window)
 	end
 
 	return row
@@ -2302,7 +2666,7 @@ end
 return Section
 end
 
-__M[11] = function() --[[ Components/Tab ]]
+__M[12] = function() --[[ Components/Tab ]]
 --!nocheck
 --[[
     Tab · 侧边栏标签页（竖排）
@@ -2310,11 +2674,11 @@ __M[11] = function() --[[ Components/Tab ]]
     容器：右侧内容区里的一个 Frame，只在选中时可见
 ]]
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
-local Section = __require(10)
+local Creator = __require(15)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
+local Section = __require(11)
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -2493,7 +2857,7 @@ function Tab:_buildLazy()
 			record.Built = true
 			local section = Section.new(self, record.Title)
 			if type(record.Builder) == "function" then
-				__require(20).Call(record.Builder, section)
+				__require(21).Call(record.Builder, section)
 			end
 		end
 	end
@@ -2561,7 +2925,7 @@ end
 return Tab
 end
 
-__M[12] = function() --[[ Components/Toast ]]
+__M[13] = function() --[[ Components/Toast ]]
 --!nocheck
 --[[
     Toast · 右上角的通知卡片
@@ -2573,11 +2937,11 @@ __M[12] = function() --[[ Components/Toast ]]
     之前会导致卡片被撑成整屏高。这里用普通 Frame + 逐属性淡入。
 ]]
 
-local Env = __require(16)
-local Creator = __require(14)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Env = __require(17)
+local Creator = __require(15)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local Toast = {}
 
@@ -2850,7 +3214,7 @@ end
 return Toast
 end
 
-__M[13] = function() --[[ Components/Window ]]
+__M[14] = function() --[[ Components/Window ]]
 --!nocheck
 --[[
     Window · 窗口主体
@@ -2866,16 +3230,16 @@ __M[13] = function() --[[ Components/Window ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Device = __require(15)
-local Env = __require(16)
-local Motion = __require(17)
-local Registry = __require(19)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
-local Backdrop = __require(5)
-local Tab = __require(11)
+local Creator = __require(15)
+local Device = __require(16)
+local Env = __require(17)
+local Motion = __require(18)
+local Registry = __require(20)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
+local Backdrop = __require(6)
+local Tab = __require(12)
 
 local Window = {}
 Window.__index = Window
@@ -3112,8 +3476,8 @@ function Window.new(config)
 	self._activeColorpicker = nil
 
 	-- 弹窗与右键菜单（各自每窗口一份）
-	self.DialogHost = __require(8)(self)
-	self.ContextMenu = __require(7)(self)
+	self.DialogHost = __require(9)(self)
+	self.ContextMenu = __require(8)(self)
 
 	-- ===== 右下角缩放（一条 L 形细线，不挡内容）=====
 	self.MinSize = Vector2.new(480, 320)
@@ -3151,7 +3515,7 @@ function Window.new(config)
 	})
 
 	-- ===== 搜索（标题栏输入框 + 结果面板）=====
-	self.SearchUI = __require(9)(self)
+	self.SearchUI = __require(10)(self)
 
 	-- ===== 手机端恢复按钮 =====
 	if Device.IsMobile() then
@@ -3680,7 +4044,7 @@ end
 return Window
 end
 
-__M[14] = function() --[[ Core/Creator ]]
+__M[15] = function() --[[ Core/Creator ]]
 --!nocheck
 --[[
     Creator · 实例工厂
@@ -3688,7 +4052,7 @@ __M[14] = function() --[[ Core/Creator ]]
     颜色在创建时就定好，不做全局重刷（那一套是它卡顿的根源）。
 ]]
 
-local Tokens = __require(48)
+local Tokens = __require(49)
 
 local Creator = {}
 
@@ -3771,8 +4135,8 @@ end
 function Creator.Separator(parent)
 	return Creator.New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = __require(45).Separator,
-		BackgroundTransparency = __require(45).SeparatorTransparency,
+		BackgroundColor3 = __require(46).Separator,
+		BackgroundTransparency = __require(46).SeparatorTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -3781,7 +4145,7 @@ end
 return Creator
 end
 
-__M[15] = function() --[[ Core/Device ]]
+__M[16] = function() --[[ Core/Device ]]
 --!nocheck
 --[[
     Device · 设备与尺寸适配
@@ -3790,7 +4154,7 @@ __M[15] = function() --[[ Core/Device ]]
 ]]
 
 local UserInputService = game:GetService("UserInputService")
-local Tokens = __require(48)
+local Tokens = __require(49)
 
 local Device = {}
 
@@ -3839,7 +4203,7 @@ end
 return Device
 end
 
-__M[16] = function() --[[ Core/Env ]]
+__M[17] = function() --[[ Core/Env ]]
 --!nocheck
 --[[
     Env · 执行器能力探测（整个库里唯一允许出现 gethui 的地方）
@@ -3896,7 +4260,7 @@ end
 return Env
 end
 
-__M[17] = function() --[[ Core/Motion ]]
+__M[18] = function() --[[ Core/Motion ]]
 --!nocheck
 --[[
     Motion · 动效（v0.1 先用 TweenService，够用且零依赖）
@@ -3905,7 +4269,7 @@ __M[17] = function() --[[ Core/Motion ]]
 ]]
 
 local TweenService = game:GetService("TweenService")
-local Tokens = __require(48)
+local Tokens = __require(49)
 
 local Motion = {}
 
@@ -3930,7 +4294,7 @@ end
 return Motion
 end
 
-__M[18] = function() --[[ Core/NumberField ]]
+__M[19] = function() --[[ Core/NumberField ]]
 --!nocheck
 --[[
     NumberField · 数值小方框（Drag / Vector 共用）
@@ -3945,9 +4309,9 @@ __M[18] = function() --[[ Core/NumberField ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local DOUBLE_CLICK_TIME = 0.32
 local DOUBLE_CLICK_DIST = 6
@@ -4211,7 +4575,7 @@ end
 return NumberField
 end
 
-__M[19] = function() --[[ Core/Registry ]]
+__M[20] = function() --[[ Core/Registry ]]
 --!nocheck
 --[[
     Registry · 生命周期登记表
@@ -4267,7 +4631,7 @@ end
 return Registry
 end
 
-__M[20] = function() --[[ Core/Safe ]]
+__M[21] = function() --[[ Core/Safe ]]
 --!nocheck
 --[[
     Safe · 回调保护
@@ -4326,7 +4690,7 @@ end
 return Safe
 end
 
-__M[21] = function() --[[ Core/Serializer ]]
+__M[22] = function() --[[ Core/Serializer ]]
 --!nocheck
 --[[
     Serializer · 把存档表变成 Lua 字面量，再还原
@@ -4425,7 +4789,7 @@ end
 return Serializer
 end
 
-__M[22] = function() --[[ Core/State ]]
+__M[23] = function() --[[ Core/State ]]
 --!nocheck
 --[[
     State · 状态层（框架的最后一根梁）
@@ -4447,7 +4811,7 @@ __M[22] = function() --[[ Core/State ]]
       Save       是否参与存档（匿名控件设 false）
 ]]
 
-local Safe = __require(20)
+local Safe = __require(21)
 
 local State = {}
 State.__index = State
@@ -4642,22 +5006,31 @@ end
 return State
 end
 
-__M[23] = function() --[[ Core/ThemeFactory ]]
+__M[24] = function() --[[ Core/ThemeFactory ]]
 --!nocheck
 --[[
-    ThemeFactory · 一个颜色 → 一整套配色
+    ThemeFactory · 一个颜色 → 一整套配色（全不透明）
 
     选一个「主题色」，自动推导：
-      · 深色底（低饱和、同色相）
-      · 浅色底（选的颜色本身很亮时，自动切成白色模式）
+      · 深色底（选的颜色偏暗时）
+      · 浅色底（选的颜色偏亮时，自动白色模式）
       · 强调色、标题栏、Tab、边框、分隔线
-    所以不需要逐个调 14 个颜色，也不会出现"选了白色但界面还是黑的"。
+    所有颜色都是实色（*Transparency = 0），半透明效果用"预先混色"实现，
+    这样拖动/移动窗口时不会透出后面的内容。
 ]]
 
 local ThemeFactory = {}
 
 local function clamp(value, min, max)
 	return math.max(min, math.min(max, value))
+end
+
+local function mix(a, b, t)
+	return Color3.new(
+		a.R + (b.R - a.R) * t,
+		a.G + (b.G - a.G) * t,
+		a.B + (b.B - a.B) * t
+	)
 end
 
 function ThemeFactory.Build(baseColor)
@@ -4675,67 +5048,75 @@ function ThemeFactory.Build(baseColor)
 		return Color3.fromHSV(hue, clamp(saturation * (saturationScale or 0.3), 0, 1), clamp(value, 0, 1))
 	end
 
+	local white = Color3.fromRGB(255, 255, 255)
+	local black = Color3.fromRGB(0, 0, 0)
+
 	if light then
 		-- ===== 浅色模式 =====
+		local bg = mix(white, shade(0.9, 0.4), 0.03)
 		local accent = Color3.fromHSV(hue, clamp(saturation, 0.45, 1), clamp(v * 0.8, 0.45, 0.9))
-		return {
-			Bg = shade(0.99, 0.05),
-			BgTransparency = 0,
-			Border = shade(0.62, 0.25),
-			BorderTransparency = 0.45,
+		local text = Color3.fromRGB(22, 23, 26)
+		local muted = Color3.fromRGB(112, 114, 122)
 
-			TitleBg = shade(0.94, 0.25),
+		return {
+			Bg = bg,
+			BgTransparency = 0,
+			Border = mix(bg, black, 0.24),
+			BorderTransparency = 0,
+
+			TitleBg = mix(bg, accent, 0.06),
 			TitleBgTransparency = 0,
-			TitleBgActive = shade(0.90, 0.35),
+			TitleBgActive = mix(bg, accent, 0.14),
 			TitleBgActiveTransparency = 0,
 
-			Panel = Color3.fromRGB(255, 255, 255),
-			PanelTransparency = 0.02,
+			Panel = bg,
+			PanelTransparency = 0,
 
-			Text = Color3.fromRGB(26, 27, 31),
+			Text = text,
 			TextTransparency = 0,
-			TextMuted = Color3.fromRGB(108, 110, 118),
+			TextMuted = muted,
 			TextMutedTransparency = 0,
 
 			Accent = accent,
 			AccentTransparency = 0,
-			-- 半透明变体都用同一个 accent，只是透明度不同（保证和不透明版是一体的）
-			AccentDim = accent,
-			AccentDimTransparency = 0.86,
+			AccentDim = mix(bg, accent, 0.20),
+			AccentDimTransparency = 0,
 
-			RowHover = accent,
-			RowHoverTransparency = 0.9,
-			RowPressTransparency = 0.82,
-			RowSelectedTransparency = 0.84,
+			RowHover = mix(bg, accent, 0.10),
+			RowHoverTransparency = 0,
+			RowPressTransparency = 0.35,
+			RowSelectedTransparency = 0,
 
-			Tab = accent,
-			TabTransparency = 0.88,
-			TabActive = accent,
-			TabActiveTransparency = 0.55,
-			TabHoverTransparency = 0.9,
+			Tab = mix(bg, accent, 0.10),
+			TabTransparency = 0,
+			TabActive = mix(bg, accent, 0.34),
+			TabActiveTransparency = 0,
+			TabHoverTransparency = 0.3,
 
-			Separator = shade(0.72, 0.2),
-			SeparatorTransparency = 0.4,
-			Scrollbar = shade(0.68, 0.2),
-			ScrollbarTransparency = 0.4,
+			Separator = mix(bg, black, 0.14),
+			SeparatorTransparency = 0,
+			Scrollbar = mix(bg, black, 0.22),
+			ScrollbarTransparency = 0,
 		}
 	end
 
 	-- ===== 深色模式 =====
+	local bg = shade(0.05, 0.35)
 	local accent = Color3.fromHSV(hue, clamp(saturation, 0.35, 1), clamp(v, 0.5, 1))
-	return {
-		Bg = shade(0.06, 0.35),
-		BgTransparency = 0.04,
-		Border = shade(0.40, 0.22),
-		BorderTransparency = 0.5,
 
-		TitleBg = shade(0.17, 0.5),
+	return {
+		Bg = bg,
+		BgTransparency = 0,
+		Border = mix(bg, white, 0.20),
+		BorderTransparency = 0,
+
+		TitleBg = mix(bg, accent, 0.12),
 		TitleBgTransparency = 0,
-		TitleBgActive = shade(0.24, 0.6),
+		TitleBgActive = mix(bg, accent, 0.22),
 		TitleBgActiveTransparency = 0,
 
-		Panel = shade(0.10, 0.35),
-		PanelTransparency = 0.02,
+		Panel = mix(bg, accent, 0.06),
+		PanelTransparency = 0,
 
 		Text = Color3.fromRGB(242, 244, 248),
 		TextTransparency = 0,
@@ -4744,32 +5125,31 @@ function ThemeFactory.Build(baseColor)
 
 		Accent = accent,
 		AccentTransparency = 0,
-		-- 半透明变体都用同一个 accent，只是透明度不同（保证和不透明版是一体的）
-		AccentDim = accent,
-		AccentDimTransparency = 0.82,
+		AccentDim = mix(bg, accent, 0.24),
+		AccentDimTransparency = 0,
 
-		RowHover = accent,
-		RowHoverTransparency = 0.86,
-		RowPressTransparency = 0.72,
-		RowSelectedTransparency = 0.78,
+		RowHover = mix(bg, accent, 0.14),
+		RowHoverTransparency = 0,
+		RowPressTransparency = 0.35,
+		RowSelectedTransparency = 0,
 
-		Tab = accent,
-		TabTransparency = 0.88,
-		TabActive = accent,
-		TabActiveTransparency = 0.5,
-		TabHoverTransparency = 0.9,
+		Tab = mix(bg, accent, 0.14),
+		TabTransparency = 0,
+		TabActive = mix(bg, accent, 0.38),
+		TabActiveTransparency = 0,
+		TabHoverTransparency = 0.3,
 
-		Separator = shade(0.40, 0.22),
-		SeparatorTransparency = 0.5,
-		Scrollbar = shade(0.34, 0.2),
-		ScrollbarTransparency = 0.2,
+		Separator = mix(bg, white, 0.18),
+		SeparatorTransparency = 0,
+		Scrollbar = mix(bg, white, 0.28),
+		ScrollbarTransparency = 0,
 	}
 end
 
 return ThemeFactory
 end
 
-__M[24] = function() --[[ Core/ThemeManager ]]
+__M[25] = function() --[[ Core/ThemeManager ]]
 --!nocheck
 --[[
     ThemeManager · 主题注册与切换（热切换的关键）
@@ -4779,8 +5159,8 @@ __M[24] = function() --[[ Core/ThemeManager ]]
     所以不需要重建 UI，也不会丢状态。
 ]]
 
-local Dark = __require(46)
-local Light = __require(47)
+local Dark = __require(47)
+local Light = __require(48)
 
 local ThemeManager = {
 	palette = {},
@@ -4837,7 +5217,7 @@ ThemeManager.Apply("Dark")
 return ThemeManager
 end
 
-__M[25] = function() --[[ Elements/Button ]]
+__M[26] = function() --[[ Elements/Button ]]
 --!nocheck
 --[[
     Button · 按钮
@@ -4851,12 +5231,12 @@ __M[25] = function() --[[ Elements/Button ]]
     row:Button { Text = "确定", Small = true }        -- 见 Section:Row
 ]]
 
-local Creator = __require(14)
-local Device = __require(15)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Device = __require(16)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	config = config or {}
@@ -4910,7 +5290,7 @@ return function(parent, config, registry, window)
 		registry:Connect(frame.MouseEnter, function()
 			Motion.To(frame, {
 				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = 0.4,
+				BackgroundTransparency = Theme.AccentDimTransparency,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(frame.MouseLeave, function()
@@ -4951,7 +5331,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[26] = function() --[[ Elements/Colorpicker ]]
+__M[27] = function() --[[ Elements/Colorpicker ]]
 --!nocheck
 --[[
     Colorpicker · 紧凑色块 + 浮层取色器（v2，带透明度）
@@ -4969,9 +5349,9 @@ __M[26] = function() --[[ Elements/Colorpicker ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local PAD = 8
 local SV_SIZE = 150
@@ -5031,6 +5411,7 @@ return function(card, config)
 	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
 
 	local panel
+	local blocker
 	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
 	local opened = false
 	local dragging = false
@@ -5135,6 +5516,19 @@ return function(card, config)
 	end
 
 	local function updateFromInput(position)
+		-- 只在浮层范围内（含 10px 容差）响应拖动：
+		-- 拖到浮层外面时不再改颜色，也不会继续拖动
+		if not panel then
+			return
+		end
+		local absolute = panel.AbsolutePosition
+		local size = panel.AbsoluteSize
+		local insideX = position.X >= absolute.X - 10 and position.X <= absolute.X + size.X + 10
+		local insideY = position.Y >= absolute.Y - 10 and position.Y <= absolute.Y + size.Y + 10
+		if not (insideX and insideY) then
+			return
+		end
+
 		if dragMode == "sv" then
 			updateSV(position)
 		elseif dragMode == "hue" then
@@ -5168,6 +5562,24 @@ return function(card, config)
 		Creator.Corner(panel, Tokens.Radius)
 		picker.Panel = panel
 		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
+
+		-- 打开时盖住整个窗口：挡住后面所有控件的点击，避免"在浮层上滑动，外面的控件也跟着动"
+		blocker = Creator.New("TextButton", {
+			Name = "ColorpickerBlocker",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
+			Visible = false,
+			ZIndex = 20,
+			Parent = window.Overlay,
+		})
+		card.Registry:Connect(blocker.InputBegan, function()
+			picker:Close()
+		end)
 
 		-- 饱和度 / 明度方块
 		svFrame = Creator.New("TextButton", {
@@ -5397,6 +5809,9 @@ return function(card, config)
 		stopDrag()
 		window._activeColorpicker = picker
 		panel.Visible = true
+		if blocker then
+			blocker.Visible = true
+		end
 		repaint()
 		updateGeometry()
 	end
@@ -5410,6 +5825,9 @@ return function(card, config)
 		stopDrag()
 		if panel then
 			panel.Visible = false
+		end
+		if blocker then
+			blocker.Visible = false
 		end
 		if window._activeColorpicker == picker then
 			window._activeColorpicker = nil
@@ -5576,6 +5994,10 @@ return function(card, config)
 			panel:Destroy()
 			panel = nil
 		end
+		if blocker then
+			blocker:Destroy()
+			blocker = nil
+		end
 		card.Frame:Destroy()
 	end
 
@@ -5584,12 +6006,12 @@ return function(card, config)
 end
 end
 
-__M[27] = function() --[[ Elements/Divider ]]
+__M[28] = function() --[[ Elements/Divider ]]
 --!nocheck
 -- 分隔线：一条 1px 的横线，用来在长面板里分段
 
-local Creator = __require(14)
-local Theme = __require(45)
+local Creator = __require(15)
+local Theme = __require(46)
 
 return function(parent, window, registry)
 	local line = Creator.New("Frame", {
@@ -5617,7 +6039,7 @@ return function(parent, window, registry)
 end
 end
 
-__M[28] = function() --[[ Elements/Drag ]]
+__M[29] = function() --[[ Elements/Drag ]]
 --!nocheck
 --[[
     Drag · 数值拖动框（Iris 的 Drag*）
@@ -5628,8 +6050,8 @@ __M[28] = function() --[[ Elements/Drag ]]
     Section:Drag { Name = "aim.smooth", Text = "平滑", Min = 0, Max = 20, Increment = 0.1, Default = 5 }
 ]]
 
-local NumberField = __require(18)
-local Safe = __require(20)
+local NumberField = __require(19)
+local Safe = __require(21)
 
 return function(card, config)
 	local state = card.Library.State
@@ -5723,7 +6145,7 @@ return function(card, config)
 end
 end
 
-__M[29] = function() --[[ Elements/Dropdown ]]
+__M[30] = function() --[[ Elements/Dropdown ]]
 --!nocheck
 --[[
     Dropdown · 下拉框（虚拟列表 + 搜索 + 单选/多选）
@@ -5739,11 +6161,11 @@ __M[29] = function() --[[ Elements/Dropdown ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local ROW_HEIGHT = 26
 local MAX_PANEL_HEIGHT = 260
@@ -6054,7 +6476,7 @@ return function(card, config)
 				Size = UDim2.new(1, -8, 0, 22),
 				Position = UDim2.fromOffset(4, 4),
 				BackgroundColor3 = Theme.AccentDim,
-				BackgroundTransparency = 0.5,
+				BackgroundTransparency = Theme.AccentDimTransparency,
 				BorderSizePixel = 0,
 				FontFace = Creator.Font(),
 				TextSize = Tokens.FontSizeSmall,
@@ -6397,7 +6819,7 @@ return function(card, config)
 			scroll.ScrollBarImageColor3 = Theme.Scrollbar
 			if searchBox then
 				searchBox.BackgroundColor3 = Theme.AccentDim
-				searchBox.BackgroundTransparency = 0.5
+				searchBox.BackgroundTransparency = Theme.AccentDimTransparency
 				searchBox.TextColor3 = Theme.Text
 				searchBox.PlaceholderColor3 = Theme.TextMuted
 			end
@@ -6415,7 +6837,7 @@ return function(card, config)
 end
 end
 
-__M[30] = function() --[[ Elements/Image ]]
+__M[31] = function() --[[ Elements/Image ]]
 --!nocheck
 --[[
     Image · 图片 / 图标块
@@ -6428,16 +6850,16 @@ __M[30] = function() --[[ Elements/Image ]]
     }
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	local frame = Creator.New("Frame", {
 		Name = "Image",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 90),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.4,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -6489,7 +6911,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[31] = function() --[[ Elements/ImageButton ]]
+__M[32] = function() --[[ Elements/ImageButton ]]
 --!nocheck
 --[[
     ImageButton · 图标按钮
@@ -6500,11 +6922,11 @@ __M[31] = function() --[[ Elements/ImageButton ]]
     整行模式：图标在左，文字在右，整行可点。
 ]]
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	config = config or {}
@@ -6568,7 +6990,7 @@ return function(parent, config, registry, window)
 		registry:Connect(root.MouseEnter, function()
 			Motion.To(root, {
 				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = 0.4,
+				BackgroundTransparency = Theme.AccentDimTransparency,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(root.MouseLeave, function()
@@ -6615,17 +7037,17 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[32] = function() --[[ Elements/Input ]]
+__M[33] = function() --[[ Elements/Input ]]
 --!nocheck
 --[[
     Input · 文本输入
     可选：Numeric（只允许数字和 . -）、MaxLength、Finished（只在回车/失焦时触发回调）
 ]]
 
-local Creator = __require(14)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(card, config)
 	local state = card.Library.State
@@ -6737,7 +7159,7 @@ return function(card, config)
 end
 end
 
-__M[33] = function() --[[ Elements/Keybind ]]
+__M[34] = function() --[[ Elements/Keybind ]]
 --!nocheck
 --[[
     Keybind · 按键绑定
@@ -6750,11 +7172,11 @@ __M[33] = function() --[[ Elements/Keybind ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(card, config)
 	local state = card.Library.State
@@ -6972,15 +7394,15 @@ return function(card, config)
 end
 end
 
-__M[34] = function() --[[ Elements/Paragraph ]]
+__M[35] = function() --[[ Elements/Paragraph ]]
 --!nocheck
 --[[
     Paragraph · 多行说明文字（不是一行设置，所以没有右侧控件槽）
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	local frame = Creator.New("Frame", {
@@ -7038,7 +7460,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[35] = function() --[[ Elements/Plot ]]
+__M[36] = function() --[[ Elements/Plot ]]
 --!nocheck
 --[[
     Plot · 折线图 / 柱状图
@@ -7047,16 +7469,16 @@ __M[35] = function() --[[ Elements/Plot ]]
     用一段段细长 Frame 拼折线；尺寸变化时自动重算。
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	local root = Creator.New("Frame", {
 		Name = "Plot",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 80),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = Theme.BgTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = parent,
@@ -7196,7 +7618,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[36] = function() --[[ Elements/ProgressBar ]]
+__M[37] = function() --[[ Elements/ProgressBar ]]
 --!nocheck
 --[[
     ProgressBar · 进度条（只读展示，不参与存档）
@@ -7208,9 +7630,9 @@ __M[36] = function() --[[ Elements/ProgressBar ]]
     想让它受存档管理就传 Name：值和存档绑定，再用 bar:SetValue 驱动。
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	config = config or {}
@@ -7224,7 +7646,7 @@ return function(parent, config, registry, window)
 		Name = "ProgressBar",
 		Size = UDim2.new(1, 0, 0, height),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = parent,
@@ -7333,7 +7755,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[37] = function() --[[ Elements/Radio ]]
+__M[38] = function() --[[ Elements/Radio ]]
 --!nocheck
 --[[
     Radio · 单选（分段控件）
@@ -7348,10 +7770,10 @@ __M[37] = function() --[[ Elements/Radio ]]
     行风格：左边标题，右边一排小按钮，选中的那个用强调色。
 ]]
 
-local Creator = __require(14)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local function normalizeOptions(options)
 	local list = {}
@@ -7415,7 +7837,7 @@ return function(card, config)
 			Size = UDim2.new(0, 0, 0, 20),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = Theme.AccentDim,
-			BackgroundTransparency = 0.46,
+			BackgroundTransparency = Theme.AccentDimTransparency,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = option.Text,
@@ -7481,7 +7903,7 @@ return function(card, config)
 end
 end
 
-__M[38] = function() --[[ Elements/Selectable ]]
+__M[39] = function() --[[ Elements/Selectable ]]
 --!nocheck
 --[[
     Selectable · 可选行（Iris 的 Selectable）
@@ -7499,12 +7921,12 @@ __M[38] = function() --[[ Elements/Selectable ]]
     选中时左侧有一条强调色竖条。
 ]]
 
-local Creator = __require(14)
-local Device = __require(15)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Device = __require(16)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 -- 同一个 Name 可能被多行共享（单选列表），所以这里的刷新要走一张模块级的观察者表：
 -- State 的 Listener 只在非静默 Set 时触发，而读档 / SetSelected 都是静默的，
@@ -7682,7 +8104,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[39] = function() --[[ Elements/SeparatorText ]]
+__M[40] = function() --[[ Elements/SeparatorText ]]
 --!nocheck
 --[[
     SeparatorText · 带标题的分隔线
@@ -7693,9 +8115,9 @@ __M[39] = function() --[[ Elements/SeparatorText ]]
     这样不用测量文字宽度也能做出「线从文字两边断开」的效果。
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(parent, config, registry, window)
 	local text = type(config) == "string" and config or ((config or {}).Text or "")
@@ -7764,7 +8186,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[40] = function() --[[ Elements/Slider ]]
+__M[41] = function() --[[ Elements/Slider ]]
 --!nocheck
 --[[
     Slider · 滑块
@@ -7773,10 +8195,10 @@ __M[40] = function() --[[ Elements/Slider ]]
 
 local UserInputService = game:GetService("UserInputService")
 
-local Creator = __require(14)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(card, config)
 	local state = card.Library.State
@@ -7808,7 +8230,7 @@ return function(card, config)
 		Name = "Rail",
 		Size = UDim2.fromOffset(110, 4),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		LayoutOrder = 2,
 		Parent = card.Slot,
@@ -7977,7 +8399,7 @@ return function(card, config)
 end
 end
 
-__M[41] = function() --[[ Elements/Table ]]
+__M[42] = function() --[[ Elements/Table ]]
 --!nocheck
 --[[
     Table · 表格
@@ -7988,9 +8410,9 @@ __M[41] = function() --[[ Elements/Table ]]
     }
 ]]
 
-local Creator = __require(14)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local ROW_HEIGHT = 24
 local HEADER_HEIGHT = 24
@@ -8000,7 +8422,7 @@ return function(parent, config, registry, window)
 		Name = "Table",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 160),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.5,
+		BackgroundTransparency = Theme.BgTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
@@ -8016,7 +8438,7 @@ return function(parent, config, registry, window)
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.6,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = root,
 	})
@@ -8165,18 +8587,18 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[42] = function() --[[ Elements/Toggle ]]
+__M[43] = function() --[[ Elements/Toggle ]]
 --!nocheck
 --[[
     Toggle · 开关
     值存在 Library.State 里，控件本身只负责画。
 ]]
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Safe = __require(20)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Safe = __require(21)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 return function(card, config)
 	local state = card.Library.State
@@ -8199,7 +8621,7 @@ return function(card, config)
 		Size = UDim2.fromOffset(12, 12),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Theme.Text,
-		BackgroundTransparency = 0.4,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = track,
 	})
@@ -8305,7 +8727,7 @@ return function(card, config)
 end
 end
 
-__M[43] = function() --[[ Elements/Tree ]]
+__M[44] = function() --[[ Elements/Tree ]]
 --!nocheck
 --[[
     Tree · 折叠树
@@ -8318,10 +8740,10 @@ __M[43] = function() --[[ Elements/Tree ]]
     点父节点前面的三角展开/收起。
 ]]
 
-local Creator = __require(14)
-local Motion = __require(17)
-local Theme = __require(45)
-local Tokens = __require(48)
+local Creator = __require(15)
+local Motion = __require(18)
+local Theme = __require(46)
+local Tokens = __require(49)
 
 local ROW_HEIGHT = 24
 local INDENT = 14
@@ -8436,7 +8858,7 @@ return function(parent, config, registry, window)
 
 			if type(node.Callback) == "function" then
 				window._reg:Connect(row.MouseButton1Click, function()
-					__require(20).Call(node.Callback)
+					__require(21).Call(node.Callback)
 				end)
 			end
 		end
@@ -8482,7 +8904,7 @@ return function(parent, config, registry, window)
 end
 end
 
-__M[44] = function() --[[ Elements/Vector ]]
+__M[45] = function() --[[ Elements/Vector ]]
 --!nocheck
 --[[
     Vector · 多分量数值（Vector2 / Vector3）
@@ -8493,8 +8915,8 @@ __M[44] = function() --[[ Elements/Vector ]]
     每个分量都是 NumberField：可拖动、可双击输入。
 ]]
 
-local NumberField = __require(18)
-local Safe = __require(20)
+local NumberField = __require(19)
+local Safe = __require(21)
 
 local PREFIXES = { "X", "Y", "Z" }
 
@@ -8646,116 +9068,119 @@ return function(card, config, components)
 end
 end
 
-__M[45] = function() --[[ Theme ]]
+__M[46] = function() --[[ Theme ]]
 --!nocheck
 -- Theme · 当前生效的调色板（一张会被原地改写的表）
 -- 组件只读这里；切换主题走 ThemeManager，不要直接改这张表。
-return __require(24).palette
+return __require(25).palette
 end
 
-__M[46] = function() --[[ Themes/Dark ]]
+__M[47] = function() --[[ Themes/Dark ]]
 --!nocheck
--- 深色主题（Iris / Dear ImGui 默认深色，MIT © Michael-48 / SirMallard）
+-- 深色主题（全不透明版本）
+-- 所有 *Transparency 都是 0；半透明效果改成"预先混好色的实色"。
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
 
 return {
-	-- 窗口
+	-- 窗口（纯黑）
 	Bg = Color3.fromRGB(0, 0, 0),
-	BgTransparency = 0.06,
-	Border = Color3.fromRGB(110, 110, 125),
-	BorderTransparency = 0.5,
+	BgTransparency = 0,
+	Border = Color3.fromRGB(56, 56, 64),
+	BorderTransparency = 0,
 
 	-- 标题栏（不随聚焦变色，只跟主题）
 	TitleBg = Color3.fromRGB(26, 26, 30),
 	TitleBgTransparency = 0,
-	TitleBgActive = Color3.fromRGB(41, 74, 122),
+	TitleBgActive = Color3.fromRGB(33, 52, 82),
 	TitleBgActiveTransparency = 0,
 
 	-- 浮层（下拉 / 取色器 / 搜索结果）
-	Panel = Color3.fromRGB(26, 26, 26),
-	PanelTransparency = 0.02,
+	Panel = Color3.fromRGB(22, 22, 24),
+	PanelTransparency = 0,
 
 	-- 文字
 	Text = Color3.fromRGB(255, 255, 255),
 	TextTransparency = 0,
-	TextMuted = Color3.fromRGB(128, 128, 128),
+	TextMuted = Color3.fromRGB(138, 138, 148),
 	TextMutedTransparency = 0,
 
 	-- 强调色
 	Accent = Color3.fromRGB(66, 150, 250),
 	AccentTransparency = 0,
-	AccentDim = Color3.fromRGB(41, 74, 122),
-	AccentDimTransparency = 0.46,
+	AccentDim = Color3.fromRGB(36, 81, 135),
+	AccentDimTransparency = 0,
 
 	-- 行
-	RowHover = Color3.fromRGB(66, 150, 250),
-	RowHoverTransparency = 0.8,
-	RowPressTransparency = 0.6,
-	RowSelectedTransparency = 0.7,
+	RowHover = Color3.fromRGB(16, 34, 56),
+	RowHoverTransparency = 0,
+	RowPressTransparency = 0.35,
+	RowSelectedTransparency = 0,
 
 	-- Tab
-	Tab = Color3.fromRGB(46, 89, 148),
-	TabTransparency = 0.14,
+	Tab = Color3.fromRGB(20, 42, 70),
+	TabTransparency = 0,
 	TabActive = Color3.fromRGB(51, 105, 173),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.8,
+	TabHoverTransparency = 0.3,
 
 	-- 分隔线 / 滚动条
-	Separator = Color3.fromRGB(110, 110, 128),
-	SeparatorTransparency = 0.5,
+	Separator = Color3.fromRGB(56, 56, 64),
+	SeparatorTransparency = 0,
 	Scrollbar = Color3.fromRGB(79, 79, 79),
 	ScrollbarTransparency = 0,
 }
 end
 
-__M[47] = function() --[[ Themes/Light ]]
+__M[48] = function() --[[ Themes/Light ]]
 --!nocheck
--- 浅色主题（Iris / Dear ImGui 默认浅色）
+-- 浅色主题（全不透明版本）
 -- 键名必须和 Dark 完全一致，否则切换时会有属性残留。
+-- 所有 *Transparency 都是 0；半透明效果改成"预先混好色的实色"。
 
 return {
+	-- 窗口（纯白）
 	Bg = Color3.fromRGB(255, 255, 255),
 	BgTransparency = 0,
-	Border = Color3.fromRGB(64, 64, 64),
-	BorderTransparency = 0.5,
+	Border = Color3.fromRGB(196, 198, 204),
+	BorderTransparency = 0,
 
-	TitleBg = Color3.fromRGB(245, 245, 245),
+	TitleBg = Color3.fromRGB(244, 245, 247),
 	TitleBgTransparency = 0,
-	TitleBgActive = Color3.fromRGB(209, 209, 209),
+	TitleBgActive = Color3.fromRGB(226, 231, 240),
 	TitleBgActiveTransparency = 0,
 
-	Panel = Color3.fromRGB(255, 255, 255),
-	PanelTransparency = 0.02,
+	Panel = Color3.fromRGB(252, 252, 253),
+	PanelTransparency = 0,
 
-	Text = Color3.fromRGB(17, 17, 17),
+	Text = Color3.fromRGB(22, 23, 26),
 	TextTransparency = 0,
-	TextMuted = Color3.fromRGB(110, 110, 110),
+	TextMuted = Color3.fromRGB(112, 114, 122),
 	TextMutedTransparency = 0,
 
 	Accent = Color3.fromRGB(61, 133, 224),
 	AccentTransparency = 0,
-	AccentDim = Color3.fromRGB(190, 210, 240),
-	AccentDimTransparency = 0.2,
+	AccentDim = Color3.fromRGB(218, 231, 248),
+	AccentDimTransparency = 0,
 
-	RowHover = Color3.fromRGB(66, 150, 250),
-	RowHoverTransparency = 0.78,
-	RowPressTransparency = 0.62,
-	RowSelectedTransparency = 0.7,
+	RowHover = Color3.fromRGB(232, 240, 251),
+	RowHoverTransparency = 0,
+	RowPressTransparency = 0.35,
+	RowSelectedTransparency = 0,
 
-	Tab = Color3.fromRGB(195, 203, 213),
-	TabTransparency = 0.07,
-	TabActive = Color3.fromRGB(152, 186, 255),
+	Tab = Color3.fromRGB(234, 239, 246),
+	TabTransparency = 0,
+	TabActive = Color3.fromRGB(198, 218, 246),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.7,
+	TabHoverTransparency = 0.3,
 
-	Separator = Color3.fromRGB(99, 99, 99),
-	SeparatorTransparency = 0.38,
-	Scrollbar = Color3.fromRGB(176, 176, 176),
-	ScrollbarTransparency = 0.2,
+	Separator = Color3.fromRGB(223, 225, 230),
+	SeparatorTransparency = 0,
+	Scrollbar = Color3.fromRGB(196, 198, 204),
+	ScrollbarTransparency = 0,
 }
 end
 
-__M[48] = function() --[[ Tokens ]]
+__M[49] = function() --[[ Tokens ]]
 --!nocheck
 --[[
     Tokens · 尺寸与动效常量（跟颜色无关，改风格改这里）
@@ -8788,10 +9213,10 @@ return {
 }
 end
 
-__M[49] = function() --[[ Version ]]
+__M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.21.0"
+return "0.22.0"
 end
 
 return __require(1)

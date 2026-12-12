@@ -15,7 +15,7 @@ return function(parent, config, registry, window)
 		Name = "Plot",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 80),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = Theme.BgTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = parent,

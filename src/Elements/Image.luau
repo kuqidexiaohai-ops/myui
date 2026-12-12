@@ -19,7 +19,7 @@ return function(parent, config, registry, window)
 		Name = "Image",
 		Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 90),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.4,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		Parent = parent,
 	})
