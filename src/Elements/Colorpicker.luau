@@ -1,32 +1,25 @@
 --!nocheck
 --[[
-    Colorpicker · 取色器
-    面板：饱和度/明度方块 + 色相条 + 预览
-    拖动即实时改色；面板挂在 Window.Overlay 上，不会被裁剪。
+    Colorpicker · 紧凑方块取色器
+
+    外观：一个色块（48×22）→ 点开是「大正方形 + 右侧竖条色相」，
+    不显示 HEX / RGB 文本，和系统自带取色器布局一致。
     值以 Color3 存进 State（存档时序列化成 Color3.fromRGB(...)）。
 ]]
 
 local UserInputService = game:GetService("UserInputService")
 
 local Creator = require("../Core/Creator")
-local Safe = require("../Core/Safe")
 local Theme = require("../Theme")
 local Tokens = require("../Tokens")
 
-local PANEL_WIDTH = 176
-local PANEL_HEIGHT = 148
+local PANEL_WIDTH = 186
+local PANEL_HEIGHT = 166
+local SV_SIZE = 150
+local HUE_WIDTH = 14
 
 local function clamp01(value)
 	return math.clamp(value, 0, 1)
-end
-
-local function toHex(color)
-	return string.format(
-		"#%02X%02X%02X",
-		math.floor(color.R * 255 + 0.5),
-		math.floor(color.G * 255 + 0.5),
-		math.floor(color.B * 255 + 0.5)
-	)
 end
 
 -- Color3 一定自带 ToHSV；这里兼容普通 {R,G,B} 表（测试环境/外部传入）
@@ -69,10 +62,14 @@ return function(card, config)
 		defaultColor = Theme.Accent
 	end
 
-	-- ===== 触发器（一行色块 + hex）=====
+	if state:Get(key) == nil then
+		state:Set(key, defaultColor, true)
+	end
+
+	-- ===== 触发器：一个纯色块 =====
 	local trigger = Creator.New("TextButton", {
 		Name = "Trigger",
-		Size = UDim2.fromOffset(160, 22),
+		Size = UDim2.fromOffset(48, 22),
 		BackgroundColor3 = defaultColor,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -84,20 +81,9 @@ return function(card, config)
 	Creator.Corner(trigger, Tokens.Radius)
 	local triggerStroke = Creator.Stroke(trigger, Theme.Border, Theme.BorderTransparency)
 
-	local hexLabel = Creator.New("TextLabel", {
-		Text = "#000000",
-		FontFace = Creator.Font(),
-		TextSize = Tokens.FontSizeSmall,
-		TextColor3 = Theme.Text,
-		TextTransparency = 0,
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, 0),
-		Parent = trigger,
-	})
-
 	-- ===== 面板 =====
 	local panel
-	local svFrame, svCursor, hueBar, hueHandle, preview
+	local svFrame, svCursor, hueBar, hueHandle
 	local opened = false
 	local draggingSV = false
 	local draggingHue = false
@@ -107,6 +93,9 @@ return function(card, config)
 	local picker = { Type = "Colorpicker", Opened = false }
 
 	local function repaint(color)
+		if color == nil then
+			color = defaultColor
+		end
 		local h, s, v = colorToHSV(color)
 		if s > 0.001 then
 			hue = h
@@ -114,62 +103,12 @@ return function(card, config)
 		saturation, value = s, v
 
 		trigger.BackgroundColor3 = color
-		local luminance = 0.299 * color.R + 0.587 * color.G + 0.114 * color.B
-		hexLabel.Text = toHex(color)
-		hexLabel.TextColor3 = luminance > 0.55 and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(255, 255, 255)
 
 		if panel then
 			svFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 			svCursor.Position = UDim2.fromScale(saturation, 1 - value)
-			hueHandle.Position = UDim2.fromScale(hue, 0.5)
-			preview.BackgroundColor3 = color
+			hueHandle.Position = UDim2.fromScale(0.5, hue)
 		end
-	end
-
-	state:Define(key, {
-		Default = defaultColor,
-		Save = config.Name ~= nil,
-		Normalize = function(color)
-			if typeof(color) == "Color3" then
-				return color
-			end
-			-- 兼容测试环境/自定义 Color3 实现
-			if type(color) == "table" and color.R and color.G and color.B then
-				return color
-			end
-			return defaultColor
-		end,
-		Setter = function(color)
-			repaint(color)
-		end,
-		Action = function(color)
-			if type(config.Callback) == "function" then
-				Safe.Call(config.Callback, color)
-			end
-		end,
-	})
-
-	-- ===== 面板几何 =====
-	local function updateGeometry()
-		if not panel then
-			return
-		end
-		local rootPosition = window.Root.AbsolutePosition
-		local rootSize = window.Root.AbsoluteSize
-		local triggerPosition = trigger.AbsolutePosition
-		local triggerSize = trigger.AbsoluteSize
-
-		local x = math.clamp(triggerPosition.X - rootPosition.X, 0, math.max(rootSize.X - PANEL_WIDTH, 0))
-		local y = (triggerPosition.Y - rootPosition.Y) + triggerSize.Y + 2
-
-		if y + PANEL_HEIGHT > rootSize.Y - 4 then
-			y = (triggerPosition.Y - rootPosition.Y) - PANEL_HEIGHT - 2
-		end
-		if y < 0 then
-			y = 0
-		end
-
-		panel.Position = UDim2.fromOffset(x, y)
 	end
 
 	local function updateSV(position)
@@ -178,6 +117,7 @@ return function(card, config)
 		if size.X <= 0 or size.Y <= 0 then
 			return
 		end
+
 		local s = clamp01((position.X - absolute.X) / size.X)
 		local v = 1 - clamp01((position.Y - absolute.Y) / size.Y)
 		state:Set(key, Color3.fromHSV(hue, s, v))
@@ -186,13 +126,14 @@ return function(card, config)
 	local function updateHue(position)
 		local absolute = hueBar.AbsolutePosition
 		local size = hueBar.AbsoluteSize
-		if size.X <= 0 then
+		if size.Y <= 0 then
 			return
 		end
-		local h = clamp01((position.X - absolute.X) / size.X)
 
-		-- 关键：光标拖到最边缘时 saturation=0 或 value=0，颜色恒为白/黑，
-		-- 这时拖色相"看起来没反应"。这里把退化值抬起来，保证一定能看到颜色变化。
+		local h = clamp01((position.Y - absolute.Y) / size.Y)
+
+		-- 光标拖到最边缘时 saturation=0 或 value=0，颜色恒为白/黑，
+		-- 这时拖色相"看起来没反应"，把退化值抬起来，保证一定能看到变化。
 		local s = saturation
 		local v = value
 		if s < 0.02 then
@@ -216,19 +157,17 @@ return function(card, config)
 			BackgroundColor3 = Theme.Panel,
 			BackgroundTransparency = Theme.PanelTransparency,
 			BorderSizePixel = 0,
-			ClipsDescendants = true,
 			Visible = false,
 			ZIndex = 21,
 			Parent = window.Overlay,
 		})
 		Creator.Corner(panel, Tokens.Radius)
-		local panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
-		picker._panelStroke = panelStroke
+		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
-		-- 饱和度/明度方块
+		-- 饱和度 / 明度大方块
 		svFrame = Creator.New("Frame", {
 			Name = "SV",
-			Size = UDim2.fromOffset(160, 90),
+			Size = UDim2.fromOffset(SV_SIZE, SV_SIZE),
 			Position = UDim2.fromOffset(8, 8),
 			BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
 			BorderSizePixel = 0,
@@ -283,16 +222,17 @@ return function(card, config)
 		})
 		Creator.Stroke(svCursor, Color3.new(1, 1, 1), 0, 1)
 
-		-- 色相条：直接用可见的厚条，不用透明命中层（透明层有些环境收不到点击）
+		-- 右侧竖条色相
 		hueBar = Creator.New("Frame", {
 			Name = "Hue",
-			Size = UDim2.fromOffset(160, 16),
-			Position = UDim2.fromOffset(8, 104),
+			Size = UDim2.fromOffset(HUE_WIDTH, SV_SIZE),
+			Position = UDim2.fromOffset(8 + SV_SIZE + 6, 8),
 			BorderSizePixel = 0,
 			ZIndex = 30,
 			Parent = panel,
 		}, {
 			Creator.New("UIGradient", {
+				Rotation = 90,
 				Color = ColorSequence.new({
 					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
 					ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
@@ -307,26 +247,15 @@ return function(card, config)
 
 		hueHandle = Creator.New("Frame", {
 			Name = "HueCursor",
-			Size = UDim2.fromOffset(4, 20),
+			Size = UDim2.fromOffset(HUE_WIDTH + 4, 4),
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0, 0.5),
+			Position = UDim2.fromScale(0.5, 0),
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			Active = false,
 			BorderSizePixel = 0,
 			ZIndex = 32,
 			Parent = hueBar,
 		})
-
-		-- 预览
-		preview = Creator.New("Frame", {
-			Name = "Preview",
-			Size = UDim2.fromOffset(160, 16),
-			Position = UDim2.fromOffset(8, 124),
-			BorderSizePixel = 0,
-			ZIndex = 22,
-			Parent = panel,
-		})
-		Creator.Stroke(preview, Theme.Border, Theme.BorderTransparency)
 
 		card.Registry:Connect(svFrame.InputBegan, function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -348,33 +277,37 @@ return function(card, config)
 			end
 		end)
 
-		card.Registry:Connect(UserInputService.InputChanged, function(input)
-			if input.UserInputType ~= Enum.UserInputType.MouseMovement
-				and input.UserInputType ~= Enum.UserInputType.Touch
-			then
-				return
-			end
-			if draggingSV then
-				updateSV(input.Position)
-			end
-			if draggingHue then
-				updateHue(input.Position)
-			end
-		end)
-
-		card.Registry:Connect(UserInputService.InputEnded, function()
-			draggingSV = false
-			draggingHue = false
-		end)
+		repaint(state:Get(key))
 	end
 
-	-- ===== 打开 / 关闭 =====
+	local function updateGeometry()
+		if not panel then
+			return
+		end
+
+		local rootPosition = window.Root.AbsolutePosition
+		local rootSize = window.Root.AbsoluteSize
+		local triggerPosition = trigger.AbsolutePosition
+		local triggerSize = trigger.AbsoluteSize
+
+		local x = math.clamp(
+			triggerPosition.X - rootPosition.X - (PANEL_WIDTH - triggerSize.X),
+			0,
+			math.max(rootSize.X - PANEL_WIDTH, 0)
+		)
+
+		local y = (triggerPosition.Y - rootPosition.Y) + triggerSize.Y + 4
+		if y + PANEL_HEIGHT > rootSize.Y - 4 then
+			y = (triggerPosition.Y - rootPosition.Y) - PANEL_HEIGHT - 4
+		end
+		y = math.clamp(y, 0, math.max(rootSize.Y - PANEL_HEIGHT, 0))
+
+		panel.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+	end
+
 	function picker:Open()
 		if opened then
 			return
-		end
-		if window._activeDropdown then
-			window._activeDropdown:Close()
 		end
 		buildPanel()
 		opened = true
@@ -473,16 +406,33 @@ return function(card, config)
 		picker:Close()
 	end)
 
+	card.Registry:Connect(UserInputService.InputChanged, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			if draggingSV then
+				updateSV(input.Position)
+			elseif draggingHue then
+				updateHue(input.Position)
+			end
+		end
+	end)
+
+	card.Registry:Connect(UserInputService.InputEnded, function()
+		draggingSV = false
+		draggingHue = false
+	end)
+
 	card.Registry:Add(card.Window:OnTheme(function()
 		triggerStroke.Color = Theme.Border
 		if panel then
 			panel.BackgroundColor3 = Theme.Panel
 			panel.BackgroundTransparency = Theme.PanelTransparency
 			picker._panelStroke.Color = Theme.Border
-			preview.BorderColor3 = Theme.Border
 		end
 		repaint(state:Get(key))
 	end))
 
+	picker.Value = repaint
 	return picker
 end

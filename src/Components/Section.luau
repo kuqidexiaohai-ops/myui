@@ -167,9 +167,9 @@ function Section:Group(config)
 
 	group.Header = Creator.New("TextButton", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 26),
+		Size = UDim2.new(1, 0, 0, 28),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.75,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
@@ -178,14 +178,16 @@ function Section:Group(config)
 	})
 	local headerStroke = Creator.Stroke(group.Header, Theme.Border, Theme.BorderTransparency)
 
+	-- 三角图标：点一下展开，再点收起
 	local arrow = Creator.New("TextLabel", {
 		Name = "Arrow",
-		Text = "",
+		Text = "▶",
 		FontFace = Creator.Font(),
-		TextSize = 10,
+		TextSize = 11,
 		TextColor3 = Theme.TextMuted,
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(14, 26),
+		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.fromOffset(14, 28),
 		Parent = group.Header,
 	})
 
@@ -198,8 +200,8 @@ function Section:Group(config)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 0),
-		Size = UDim2.new(1, -20, 1, 0),
+		Position = UDim2.fromOffset(26, 0),
+		Size = UDim2.new(1, -32, 1, 0),
 		Parent = group.Header,
 	})
 
@@ -223,7 +225,7 @@ function Section:Group(config)
 	function group:SetExpanded(value)
 		group.Expanded = value == true
 		group.Body.Visible = group.Expanded
-		arrow.Text = group.Expanded and "▾" or "▸"
+		arrow.Text = group.Expanded and "▼" or "▶"
 	end
 
 	-- 注意：不能叫 Toggle，会和"创建一个 Toggle 控件"的 Section:Toggle 撞名
@@ -237,7 +239,7 @@ function Section:Group(config)
 
 	group.Tab.Window._reg:Add(group.Tab.Window:OnTheme(function()
 		group.Header.BackgroundColor3 = Theme.AccentDim
-		group.Header.BackgroundTransparency = 0.75
+		group.Header.BackgroundTransparency = Theme.AccentDimTransparency
 		headerStroke.Color = Theme.Border
 		label.TextColor3 = Theme.Text
 		arrow.TextColor3 = Theme.TextMuted

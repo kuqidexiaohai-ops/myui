@@ -225,7 +225,8 @@ Sec:Colorpicker { Name = "esp.color", Text = "Color",
     Default = Color3.fromRGB(96, 205, 255),
     Callback = function(color) end }
 ```
-面板 = 饱和度/明度方块 + 色相条 + 预览；颜色会存档（序列化为 `Color3.fromRGB(...)`）。
+面板 = **紧凑方块**：一个大正方形（饱和度/明度）+ 右侧**竖条色相**，不显示 HEX/RGB 文本。
+颜色会存档（序列化为 `Color3.fromRGB(...)`）。
 
 ### Button
 
@@ -350,6 +351,15 @@ Library.ThemeEditor:Build(ThemeTab)
 ```
 
 只有一个调色框：**选什么颜色，整个 UI 就跟着走**。
+
+Theme 页顶部还有一个「模式」：
+
+| 模式 | 效果 |
+|---|---|
+| **Dark** | 背景 **纯黑** `#000000` |
+| **Light** | 背景 **纯白** `#FFFFFF` |
+
+然后再用「主题色」调色框决定强调色；选浅色会自动切到浅色界面。
 
 内部由 `Core/ThemeFactory` 用这一个颜色的色相推导出整套配色，并且会**按颜色明暗自动选择深色/浅色模式**：
 

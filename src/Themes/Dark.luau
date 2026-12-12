@@ -4,7 +4,7 @@
 
 return {
 	-- 窗口
-	Bg = Color3.fromRGB(15, 15, 15),
+	Bg = Color3.fromRGB(0, 0, 0),
 	BgTransparency = 0.06,
 	Border = Color3.fromRGB(110, 110, 125),
 	BorderTransparency = 0.5,

@@ -35,9 +35,17 @@ function ThemeEditor:Reset()
 end
 
 function ThemeEditor:Build(tab)
-	local section = tab:Section("主题色")
+	local section = tab:Section("主题")
 
-	local picker = section:Colorpicker {
+	-- 模式：Dark = 纯黑底，Light = 纯白底
+	local picker
+	local mode = section:Dropdown {
+		Text = "模式",
+		Values = { "Dark", "Light" },
+		Default = (self.Library:GetTheme() == "Light") and "Light" or "Dark",
+	}
+
+	picker = section:Colorpicker {
 		Text = "主题色",
 		Default = Theme.Accent,
 		Callback = function(color)
@@ -45,6 +53,12 @@ function ThemeEditor:Build(tab)
 		end,
 	}
 	self.Picker = picker
+	self.Mode = mode
+
+	mode:OnChanged(function(name)
+		self.Library:SetTheme(name)
+		picker:SetValue(Theme.Accent)
+	end)
 
 	local nameInput = section:Input {
 		Text = "主题名称",

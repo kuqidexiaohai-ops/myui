@@ -763,6 +763,28 @@ check("白色主题自动切浅色", function()
 	window:Destroy()
 end)
 
+check("Dark / Light 纯色背景", function()
+	Library:SetTheme("Dark")
+	assert(Library.Theme.Bg.R == 0 and Library.Theme.Bg.G == 0 and Library.Theme.Bg.B == 0, "Dark 背景应该是纯黑")
+
+	Library:SetTheme("Light")
+	assert(Library.Theme.Bg.R == 1 and Library.Theme.Bg.G == 1 and Library.Theme.Bg.B == 1, "Light 背景应该是纯白")
+
+	Library:SetTheme("Dark")
+end)
+
+check("半透明颜色与强调色同源", function()
+	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90))
+	local accent = Library.Theme.Accent
+	local dim = Library.Theme.AccentDim
+	local tab = Library.Theme.Tab
+
+	assert(dim.R == accent.R and dim.G == accent.G and dim.B == accent.B, "半透明色应该和强调色同色")
+	assert(tab.R == accent.R and tab.G == accent.G and tab.B == accent.B, "Tab 色应该和强调色同色")
+
+	Library:SetTheme("Dark")
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

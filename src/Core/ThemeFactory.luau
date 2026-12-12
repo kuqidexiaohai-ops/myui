@@ -34,17 +34,17 @@ function ThemeFactory.Build(baseColor)
 		-- ===== 浅色模式 =====
 		local accent = Color3.fromHSV(hue, clamp(saturation, 0.45, 1), clamp(v * 0.8, 0.45, 0.9))
 		return {
-			Bg = shade(0.96, 0.10),
+			Bg = shade(0.99, 0.05),
 			BgTransparency = 0,
 			Border = shade(0.62, 0.25),
 			BorderTransparency = 0.45,
 
-			TitleBg = shade(0.90, 0.30),
+			TitleBg = shade(0.94, 0.25),
 			TitleBgTransparency = 0,
-			TitleBgActive = shade(0.84, 0.4),
+			TitleBgActive = shade(0.90, 0.35),
 			TitleBgActiveTransparency = 0,
 
-			Panel = Color3.fromRGB(252, 252, 253),
+			Panel = Color3.fromRGB(255, 255, 255),
 			PanelTransparency = 0.02,
 
 			Text = Color3.fromRGB(26, 27, 31),
@@ -54,21 +54,22 @@ function ThemeFactory.Build(baseColor)
 
 			Accent = accent,
 			AccentTransparency = 0,
-			AccentDim = shade(0.86, 0.35),
-			AccentDimTransparency = 0.12,
+			-- 半透明变体都用同一个 accent，只是透明度不同（保证和不透明版是一体的）
+			AccentDim = accent,
+			AccentDimTransparency = 0.86,
 
 			RowHover = accent,
-			RowHoverTransparency = 0.86,
-			RowPressTransparency = 0.78,
-			RowSelectedTransparency = 0.8,
+			RowHoverTransparency = 0.9,
+			RowPressTransparency = 0.82,
+			RowSelectedTransparency = 0.84,
 
-			Tab = shade(0.90, 0.25),
-			TabTransparency = 0.1,
-			TabActive = shade(0.84, 0.5),
-			TabActiveTransparency = 0,
-			TabHoverTransparency = 0.85,
+			Tab = accent,
+			TabTransparency = 0.88,
+			TabActive = accent,
+			TabActiveTransparency = 0.55,
+			TabHoverTransparency = 0.9,
 
-			Separator = shade(0.70, 0.2),
+			Separator = shade(0.72, 0.2),
 			SeparatorTransparency = 0.4,
 			Scrollbar = shade(0.68, 0.2),
 			ScrollbarTransparency = 0.4,
@@ -98,19 +99,20 @@ function ThemeFactory.Build(baseColor)
 
 		Accent = accent,
 		AccentTransparency = 0,
-		AccentDim = shade(0.30, 0.7),
-		AccentDimTransparency = 0.45,
+		-- 半透明变体都用同一个 accent，只是透明度不同（保证和不透明版是一体的）
+		AccentDim = accent,
+		AccentDimTransparency = 0.82,
 
 		RowHover = accent,
-		RowHoverTransparency = 0.8,
-		RowPressTransparency = 0.6,
-		RowSelectedTransparency = 0.7,
+		RowHoverTransparency = 0.86,
+		RowPressTransparency = 0.72,
+		RowSelectedTransparency = 0.78,
 
-		Tab = shade(0.30, 0.55),
-		TabTransparency = 0.2,
-		TabActive = shade(0.46, 0.7),
-		TabActiveTransparency = 0,
-		TabHoverTransparency = 0.82,
+		Tab = accent,
+		TabTransparency = 0.88,
+		TabActive = accent,
+		TabActiveTransparency = 0.5,
+		TabHoverTransparency = 0.9,
 
 		Separator = shade(0.40, 0.22),
 		SeparatorTransparency = 0.5,

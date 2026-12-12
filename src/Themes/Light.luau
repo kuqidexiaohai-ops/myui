@@ -3,7 +3,7 @@
 -- 键名必须和 Dark 完全一致，否则切换时会有属性残留。
 
 return {
-	Bg = Color3.fromRGB(240, 240, 240),
+	Bg = Color3.fromRGB(255, 255, 255),
 	BgTransparency = 0,
 	Border = Color3.fromRGB(64, 64, 64),
 	BorderTransparency = 0.5,
