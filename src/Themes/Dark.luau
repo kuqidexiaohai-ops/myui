@@ -35,15 +35,20 @@ return {
 	-- 行
 	RowHover = Color3.fromRGB(16, 34, 56),
 	RowHoverTransparency = 0,
-	RowPressTransparency = 0.35,
+	RowPress = Color3.fromRGB(22, 44, 72),
+	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
+
+	-- 按钮 / 悬停（实色，不用透明度）
+	ButtonHover = Color3.fromRGB(46, 100, 170),
+	TabHover = Color3.fromRGB(34, 62, 96),
 
 	-- Tab
 	Tab = Color3.fromRGB(20, 42, 70),
 	TabTransparency = 0,
 	TabActive = Color3.fromRGB(51, 105, 173),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.3,
+	TabHoverTransparency = 0,
 
 	-- 分隔线 / 滚动条
 	Separator = Color3.fromRGB(56, 56, 64),

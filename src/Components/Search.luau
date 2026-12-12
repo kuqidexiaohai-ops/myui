@@ -74,7 +74,7 @@ return function(window)
 		Size = UDim2.new(1, 0, 1, -(Tokens.TitleHeight + 1)),
 		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.02,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 30,
@@ -94,7 +94,7 @@ return function(window)
 		Size = UDim2.new(1, -34, 0, 26),
 		Position = UDim2.fromOffset(8, 6),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.45,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
@@ -209,7 +209,7 @@ return function(window)
 		rows[index] = row
 
 		window._reg:Connect(rowFrame.MouseEnter, function()
-			Motion.To(rowFrame, { BackgroundTransparency = 0.82 }, Tokens.AnimFast)
+			Motion.To(rowFrame, { BackgroundColor3 = Theme.RowHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			pcall(function()
 				box:ReleaseFocus()
 			end)

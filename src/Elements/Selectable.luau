@@ -129,9 +129,9 @@ return function(parent, config, registry, window)
 		element.Value = selected
 		bar.Visible = selected
 		root.BackgroundColor3 = Theme.AccentDim
-		root.BackgroundTransparency = selected and 0.7 or 1
+		root.BackgroundTransparency = selected and 0 or 1
 		label.TextColor3 = Theme.Text
-		label.TextTransparency = selected and 0 or 0.25
+		label.TextTransparency = 0
 	end
 
 	registry:Add(watch(state, key, config, render))

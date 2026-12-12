@@ -62,7 +62,7 @@ return function(parent, config, registry, window)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.Text,
-		TextTransparency = 0.2,
+		TextTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		BackgroundTransparency = 1,
 		Position = UDim2.new(1, -64, 0, 0),

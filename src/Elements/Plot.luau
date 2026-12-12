@@ -90,7 +90,7 @@ return function(parent, config, registry, window)
 					AnchorPoint = Vector2.new(0, 1),
 					Position = UDim2.fromOffset(padding + (index - 1) * (barWidth + gap), padding + height),
 					BackgroundColor3 = Theme.Accent,
-					BackgroundTransparency = 0.15,
+					BackgroundTransparency = 0,
 					BorderSizePixel = 0,
 					Parent = root,
 				})

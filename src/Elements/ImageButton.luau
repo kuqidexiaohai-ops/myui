@@ -75,8 +75,8 @@ return function(parent, config, registry, window)
 	if registry then
 		registry:Connect(root.MouseEnter, function()
 			Motion.To(root, {
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = Theme.AccentDimTransparency,
+				BackgroundColor3 = Theme.ButtonHover,
+				BackgroundTransparency = 0,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(root.MouseLeave, function()

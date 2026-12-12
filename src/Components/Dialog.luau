@@ -174,7 +174,7 @@ return function(window)
 			local buttonStroke = Creator.Stroke(button, Theme.Border, Theme.BorderTransparency)
 
 			window._reg:Connect(button.MouseEnter, function()
-				Motion.To(button, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.45 }, Tokens.AnimFast)
+				Motion.To(button, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(button.MouseLeave, function()
 				Motion.To(button, {

@@ -163,7 +163,7 @@ return function(card, config)
 	end)
 
 	card.Registry:Connect(button.MouseEnter, function()
-		Motion.To(button, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.6 }, Tokens.AnimFast)
+		Motion.To(button, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 	end)
 
 	card.Registry:Connect(button.MouseLeave, function()

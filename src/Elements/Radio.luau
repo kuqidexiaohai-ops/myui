@@ -65,9 +65,9 @@ return function(card, config)
 			if button then
 				local selected = current == option.Value
 				button.BackgroundColor3 = selected and Theme.Accent or Theme.AccentDim
-				button.BackgroundTransparency = selected and Theme.AccentTransparency or 0.55
+				button.BackgroundTransparency = selected and Theme.AccentTransparency or Theme.AccentDimTransparency
 				button.TextColor3 = Theme.Text
-				button.TextTransparency = selected and 0 or 0.25
+				button.TextTransparency = 0
 			end
 		end
 		element.Value = current
@@ -86,7 +86,7 @@ return function(card, config)
 			FontFace = Creator.Font(),
 			TextSize = Tokens.FontSizeSmall,
 			TextColor3 = Theme.Text,
-			TextTransparency = 0.25,
+			TextTransparency = 0,
 			LayoutOrder = index,
 			Parent = holder,
 		}, {

@@ -77,7 +77,9 @@ return function(card, config)
 	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
 
 	local panel
-	local blocker
+	local shield
+	local openedAt = 0
+	local closedAt = 0
 	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
 	local opened = false
 	local dragging = false
@@ -210,6 +212,23 @@ return function(card, config)
 			return
 		end
 
+		-- 遮罩：铺满窗口的 TextButton，打开时挡住下面所有控件的点击/悬停。
+		-- 面板作为它的**子节点**，天然画在遮罩上面 —— 不依赖 ZIndex 排序，
+		-- 这样"点面板"永远命中面板，"点面板以外"才命中遮罩。
+		shield = Creator.New("TextButton", {
+			Name = "ColorpickerShield",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
+			Visible = false,
+			ZIndex = 20,
+			Parent = window.Overlay,
+		})
+
 		-- 必须是 TextButton：Frame 不吞输入，点击会穿透到下面的 Card
 		panel = Creator.New("TextButton", {
 			Name = "ColorpickerPanel",
@@ -223,27 +242,21 @@ return function(card, config)
 			Selectable = false,
 			Visible = false,
 			ZIndex = 21,
-			Parent = window.Overlay,
+			Parent = shield,
 		})
 		Creator.Corner(panel, Tokens.Radius)
 		picker.Panel = panel
+		picker.Shield = shield
 		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
-		-- 打开时盖住整个窗口：挡住后面所有控件的点击，避免"在浮层上滑动，外面的控件也跟着动"
-		blocker = Creator.New("TextButton", {
-			Name = "ColorpickerBlocker",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Text = "",
-			Active = true,
-			Selectable = false,
-			Visible = false,
-			ZIndex = 20,
-			Parent = window.Overlay,
-		})
-		card.Registry:Connect(blocker.InputBegan, function()
+		-- 点遮罩（= 面板以外的任何地方）关闭；openedAt 守卫避免"刚打开就被同一次点击关掉"
+		card.Registry:Connect(shield.InputBegan, function()
+			if not opened then
+				return
+			end
+			if os.clock() - openedAt < 0.18 then
+				return
+			end
 			picker:Close()
 		end)
 
@@ -357,7 +370,7 @@ return function(card, config)
 			Size = UDim2.fromOffset(BAR_WIDTH, SV_SIZE),
 			Position = UDim2.fromOffset(ALPHA_X, PAD),
 			BackgroundColor3 = Theme.Bg,
-			BackgroundTransparency = 0.1,
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
@@ -471,29 +484,30 @@ return function(card, config)
 
 		buildPanel()
 		opened = true
+		openedAt = os.clock()
 		picker.Opened = true
 		stopDrag()
 		window._activeColorpicker = picker
 		panel.Visible = true
-		if blocker then
-			blocker.Visible = true
+		if shield then
+			shield.Visible = true
 		end
 		repaint()
 		updateGeometry()
 	end
 
 	function picker:Close()
-		if not opened then
-			return
-		end
+		-- 不做 early-return：遮罩/面板任何情况下都必须收起来，
+		-- 否则一次异常就会留下"整窗点不动"的透明遮罩。
 		opened = false
 		picker.Opened = false
+		closedAt = os.clock()
 		stopDrag()
 		if panel then
 			panel.Visible = false
 		end
-		if blocker then
-			blocker.Visible = false
+		if shield then
+			shield.Visible = false
 		end
 		if window._activeColorpicker == picker then
 			window._activeColorpicker = nil
@@ -542,6 +556,10 @@ return function(card, config)
 
 	-- ===== 事件 =====
 	card.Registry:Connect(trigger.MouseButton1Click, function()
+		-- 刚被遮罩关掉时，同一次点击的抬起不要再把它打开（否则会"关了又开"）
+		if os.clock() - closedAt < 0.2 then
+			return
+		end
 		picker:Toggle()
 	end)
 
@@ -560,9 +578,12 @@ return function(card, config)
 	card.Registry:Connect(UserInputService.InputEnded, stopDrag)
 	card.Registry:Connect(UserInputService.WindowFocusReleased, stopDrag)
 
-	-- 点浮层/触发器以外的地方 → 关闭（浮层本身是按钮，点它到不了这里）
+	-- 点浮层/触发器以外的地方 → 关闭（窗口内由遮罩兜住，这里管窗口外的点击）
 	card.Registry:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
+			return
+		end
+		if os.clock() - openedAt < 0.18 then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1
@@ -656,13 +677,13 @@ return function(card, config)
 
 	function picker:Destroy()
 		picker:Close()
-		if panel then
+		if shield then
+			shield:Destroy()
+			shield = nil
+			panel = nil
+		elseif panel then
 			panel:Destroy()
 			panel = nil
-		end
-		if blocker then
-			blocker:Destroy()
-			blocker = nil
 		end
 		card.Frame:Destroy()
 	end

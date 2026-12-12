@@ -57,7 +57,7 @@ return function(card, config)
 
 		local knobProps = {
 			Position = UDim2.fromOffset(value and 17 or 1, 1),
-			BackgroundTransparency = value and 0 or 0.4,
+			BackgroundTransparency = 0,
 		}
 
 		if animate then

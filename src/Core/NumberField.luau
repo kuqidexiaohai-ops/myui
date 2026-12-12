@@ -61,7 +61,7 @@ function NumberField.new(config)
 		Name = "NumberField",
 		Size = UDim2.fromOffset(width, height),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",

@@ -604,7 +604,7 @@ return function(card, config)
 	end)
 
 	registry:Connect(trigger.MouseEnter, function()
-		Motion.To(trigger, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.6 }, Tokens.AnimFast)
+		Motion.To(trigger, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 	end)
 
 	registry:Connect(trigger.MouseLeave, function()

@@ -123,7 +123,7 @@ function Tab.new(window, config)
 
 	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = 0.92 }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundColor3 = Theme.TabHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 		end
 	end)
 

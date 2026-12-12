@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.22.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-12 11:48 UTC
+    MyUI v0.23.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-12 11:55 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -1515,7 +1515,7 @@ return function(window)
 			})
 
 			window._reg:Connect(row.MouseEnter, function()
-				Motion.To(row, { BackgroundTransparency = 0.85 }, Tokens.AnimFast)
+				Motion.To(row, { BackgroundColor3 = Theme.RowHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(row.MouseLeave, function()
 				Motion.To(row, { BackgroundTransparency = 1 }, Tokens.AnimFast)
@@ -1796,7 +1796,7 @@ return function(window)
 			local buttonStroke = Creator.Stroke(button, Theme.Border, Theme.BorderTransparency)
 
 			window._reg:Connect(button.MouseEnter, function()
-				Motion.To(button, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.45 }, Tokens.AnimFast)
+				Motion.To(button, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(button.MouseLeave, function()
 				Motion.To(button, {
@@ -1924,7 +1924,7 @@ return function(window)
 		Size = UDim2.new(1, 0, 1, -(Tokens.TitleHeight + 1)),
 		Position = UDim2.fromOffset(0, Tokens.TitleHeight + 1),
 		BackgroundColor3 = Theme.Bg,
-		BackgroundTransparency = 0.02,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 30,
@@ -1944,7 +1944,7 @@ return function(window)
 		Size = UDim2.new(1, -34, 0, 26),
 		Position = UDim2.fromOffset(8, 6),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.45,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
@@ -2059,7 +2059,7 @@ return function(window)
 		rows[index] = row
 
 		window._reg:Connect(rowFrame.MouseEnter, function()
-			Motion.To(rowFrame, { BackgroundTransparency = 0.82 }, Tokens.AnimFast)
+			Motion.To(rowFrame, { BackgroundColor3 = Theme.RowHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			pcall(function()
 				box:ReleaseFocus()
 			end)
@@ -2792,7 +2792,7 @@ function Tab.new(window, config)
 
 	window._reg:Connect(self.TabButton.MouseEnter, function()
 		if window.CurrentTab ~= self then
-			Motion.To(self.TabButton, { BackgroundTransparency = 0.92 }, Tokens.AnimFast)
+			Motion.To(self.TabButton, { BackgroundColor3 = Theme.TabHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 		end
 	end)
 
@@ -3498,7 +3498,7 @@ function Window.new(config)
 		Size = UDim2.new(0, 8, 0, 1),
 		Position = UDim2.new(1, -9, 1, -2),
 		BackgroundColor3 = Theme.TextMuted,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 		Parent = self.Root,
@@ -3508,7 +3508,7 @@ function Window.new(config)
 		Size = UDim2.new(0, 1, 0, 8),
 		Position = UDim2.new(1, -2, 1, -9),
 		BackgroundColor3 = Theme.TextMuted,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 		Parent = self.Root,
@@ -4358,7 +4358,7 @@ function NumberField.new(config)
 		Name = "NumberField",
 		Size = UDim2.fromOffset(width, height),
 		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
@@ -5084,14 +5084,17 @@ function ThemeFactory.Build(baseColor)
 
 			RowHover = mix(bg, accent, 0.10),
 			RowHoverTransparency = 0,
-			RowPressTransparency = 0.35,
+			RowPress = mix(bg, accent, 0.22),
+			RowPressTransparency = 0,
 			RowSelectedTransparency = 0,
 
+			ButtonHover = mix(bg, accent, 0.45),
+			TabHover = mix(bg, accent, 0.20),
 			Tab = mix(bg, accent, 0.10),
 			TabTransparency = 0,
 			TabActive = mix(bg, accent, 0.34),
 			TabActiveTransparency = 0,
-			TabHoverTransparency = 0.3,
+			TabHoverTransparency = 0,
 
 			Separator = mix(bg, black, 0.14),
 			SeparatorTransparency = 0,
@@ -5130,14 +5133,17 @@ function ThemeFactory.Build(baseColor)
 
 		RowHover = mix(bg, accent, 0.14),
 		RowHoverTransparency = 0,
-		RowPressTransparency = 0.35,
+		RowPress = mix(bg, accent, 0.30),
+		RowPressTransparency = 0,
 		RowSelectedTransparency = 0,
 
+		ButtonHover = mix(bg, accent, 0.55),
+		TabHover = mix(bg, accent, 0.24),
 		Tab = mix(bg, accent, 0.14),
 		TabTransparency = 0,
 		TabActive = mix(bg, accent, 0.38),
 		TabActiveTransparency = 0,
-		TabHoverTransparency = 0.3,
+		TabHoverTransparency = 0,
 
 		Separator = mix(bg, white, 0.18),
 		SeparatorTransparency = 0,
@@ -5157,6 +5163,12 @@ __M[25] = function() --[[ Core/ThemeManager ]]
     做法：所有组件都持有同一个 palette 表的引用（require("./Theme")），
     切换主题时**原地改写这张表**，再通知每个窗口重新应用颜色，
     所以不需要重建 UI，也不会丢状态。
+
+    两个硬约束（v0.23）：
+      1. 调色板必须是**完整**的：自定义主题/老主题文件缺键时，用 Dark 的默认值补齐，
+         否则组件读到 nil 会直接报错。
+      2. 调色板必须是**全不透明**的：所有 *Transparency 一律归零，
+         避免"换主题后窗口又变半透明"。
 ]]
 
 local Dark = __require(47)
@@ -5180,12 +5192,31 @@ local function overwrite(target, source)
 	end
 end
 
+-- 补全 + 归零透明度，返回一张可以直接用的调色板
+function ThemeManager.Normalize(palette)
+	local resolved = {}
+	for key, value in pairs(Dark) do
+		resolved[key] = value
+	end
+	if type(palette) == "table" then
+		for key, value in pairs(palette) do
+			resolved[key] = value
+		end
+	end
+	for key in pairs(resolved) do
+		if type(key) == "string" and string.sub(key, -12) == "Transparency" then
+			resolved[key] = 0
+		end
+	end
+	return resolved
+end
+
 function ThemeManager.Apply(name)
 	local palette = ThemeManager.palettes[name]
 	if not palette then
 		return false, "没有这个主题: " .. tostring(name)
 	end
-	overwrite(ThemeManager.palette, palette)
+	overwrite(ThemeManager.palette, ThemeManager.Normalize(palette))
 	ThemeManager.current = name
 	return true
 end
@@ -5194,7 +5225,7 @@ function ThemeManager.Register(name, palette)
 	if type(name) ~= "string" or type(palette) ~= "table" then
 		return false, "参数错误"
 	end
-	ThemeManager.palettes[name] = palette
+	ThemeManager.palettes[name] = ThemeManager.Normalize(palette)
 	return true
 end
 
@@ -5289,8 +5320,8 @@ return function(parent, config, registry, window)
 	if registry then
 		registry:Connect(frame.MouseEnter, function()
 			Motion.To(frame, {
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = Theme.AccentDimTransparency,
+				BackgroundColor3 = Theme.ButtonHover,
+				BackgroundTransparency = 0,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(frame.MouseLeave, function()
@@ -5411,7 +5442,9 @@ return function(card, config)
 	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
 
 	local panel
-	local blocker
+	local shield
+	local openedAt = 0
+	local closedAt = 0
 	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
 	local opened = false
 	local dragging = false
@@ -5544,6 +5577,23 @@ return function(card, config)
 			return
 		end
 
+		-- 遮罩：铺满窗口的 TextButton，打开时挡住下面所有控件的点击/悬停。
+		-- 面板作为它的**子节点**，天然画在遮罩上面 —— 不依赖 ZIndex 排序，
+		-- 这样"点面板"永远命中面板，"点面板以外"才命中遮罩。
+		shield = Creator.New("TextButton", {
+			Name = "ColorpickerShield",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Active = true,
+			Selectable = false,
+			Visible = false,
+			ZIndex = 20,
+			Parent = window.Overlay,
+		})
+
 		-- 必须是 TextButton：Frame 不吞输入，点击会穿透到下面的 Card
 		panel = Creator.New("TextButton", {
 			Name = "ColorpickerPanel",
@@ -5557,27 +5607,21 @@ return function(card, config)
 			Selectable = false,
 			Visible = false,
 			ZIndex = 21,
-			Parent = window.Overlay,
+			Parent = shield,
 		})
 		Creator.Corner(panel, Tokens.Radius)
 		picker.Panel = panel
+		picker.Shield = shield
 		picker._panelStroke = Creator.Stroke(panel, Theme.Border, Theme.BorderTransparency)
 
-		-- 打开时盖住整个窗口：挡住后面所有控件的点击，避免"在浮层上滑动，外面的控件也跟着动"
-		blocker = Creator.New("TextButton", {
-			Name = "ColorpickerBlocker",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Text = "",
-			Active = true,
-			Selectable = false,
-			Visible = false,
-			ZIndex = 20,
-			Parent = window.Overlay,
-		})
-		card.Registry:Connect(blocker.InputBegan, function()
+		-- 点遮罩（= 面板以外的任何地方）关闭；openedAt 守卫避免"刚打开就被同一次点击关掉"
+		card.Registry:Connect(shield.InputBegan, function()
+			if not opened then
+				return
+			end
+			if os.clock() - openedAt < 0.18 then
+				return
+			end
 			picker:Close()
 		end)
 
@@ -5691,7 +5735,7 @@ return function(card, config)
 			Size = UDim2.fromOffset(BAR_WIDTH, SV_SIZE),
 			Position = UDim2.fromOffset(ALPHA_X, PAD),
 			BackgroundColor3 = Theme.Bg,
-			BackgroundTransparency = 0.1,
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
@@ -5805,29 +5849,30 @@ return function(card, config)
 
 		buildPanel()
 		opened = true
+		openedAt = os.clock()
 		picker.Opened = true
 		stopDrag()
 		window._activeColorpicker = picker
 		panel.Visible = true
-		if blocker then
-			blocker.Visible = true
+		if shield then
+			shield.Visible = true
 		end
 		repaint()
 		updateGeometry()
 	end
 
 	function picker:Close()
-		if not opened then
-			return
-		end
+		-- 不做 early-return：遮罩/面板任何情况下都必须收起来，
+		-- 否则一次异常就会留下"整窗点不动"的透明遮罩。
 		opened = false
 		picker.Opened = false
+		closedAt = os.clock()
 		stopDrag()
 		if panel then
 			panel.Visible = false
 		end
-		if blocker then
-			blocker.Visible = false
+		if shield then
+			shield.Visible = false
 		end
 		if window._activeColorpicker == picker then
 			window._activeColorpicker = nil
@@ -5876,6 +5921,10 @@ return function(card, config)
 
 	-- ===== 事件 =====
 	card.Registry:Connect(trigger.MouseButton1Click, function()
+		-- 刚被遮罩关掉时，同一次点击的抬起不要再把它打开（否则会"关了又开"）
+		if os.clock() - closedAt < 0.2 then
+			return
+		end
 		picker:Toggle()
 	end)
 
@@ -5894,9 +5943,12 @@ return function(card, config)
 	card.Registry:Connect(UserInputService.InputEnded, stopDrag)
 	card.Registry:Connect(UserInputService.WindowFocusReleased, stopDrag)
 
-	-- 点浮层/触发器以外的地方 → 关闭（浮层本身是按钮，点它到不了这里）
+	-- 点浮层/触发器以外的地方 → 关闭（窗口内由遮罩兜住，这里管窗口外的点击）
 	card.Registry:Connect(UserInputService.InputBegan, function(input)
 		if not opened then
+			return
+		end
+		if os.clock() - openedAt < 0.18 then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1
@@ -5990,13 +6042,13 @@ return function(card, config)
 
 	function picker:Destroy()
 		picker:Close()
-		if panel then
+		if shield then
+			shield:Destroy()
+			shield = nil
+			panel = nil
+		elseif panel then
 			panel:Destroy()
 			panel = nil
-		end
-		if blocker then
-			blocker:Destroy()
-			blocker = nil
 		end
 		card.Frame:Destroy()
 	end
@@ -6752,7 +6804,7 @@ return function(card, config)
 	end)
 
 	registry:Connect(trigger.MouseEnter, function()
-		Motion.To(trigger, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.6 }, Tokens.AnimFast)
+		Motion.To(trigger, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 	end)
 
 	registry:Connect(trigger.MouseLeave, function()
@@ -6989,8 +7041,8 @@ return function(parent, config, registry, window)
 	if registry then
 		registry:Connect(root.MouseEnter, function()
 			Motion.To(root, {
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = Theme.AccentDimTransparency,
+				BackgroundColor3 = Theme.ButtonHover,
+				BackgroundTransparency = 0,
 			}, Tokens.AnimFast)
 		end)
 		registry:Connect(root.MouseLeave, function()
@@ -7325,7 +7377,7 @@ return function(card, config)
 	end)
 
 	card.Registry:Connect(button.MouseEnter, function()
-		Motion.To(button, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.6 }, Tokens.AnimFast)
+		Motion.To(button, { BackgroundColor3 = Theme.ButtonHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 	end)
 
 	card.Registry:Connect(button.MouseLeave, function()
@@ -7553,7 +7605,7 @@ return function(parent, config, registry, window)
 					AnchorPoint = Vector2.new(0, 1),
 					Position = UDim2.fromOffset(padding + (index - 1) * (barWidth + gap), padding + height),
 					BackgroundColor3 = Theme.Accent,
-					BackgroundTransparency = 0.15,
+					BackgroundTransparency = 0,
 					BorderSizePixel = 0,
 					Parent = root,
 				})
@@ -7683,7 +7735,7 @@ return function(parent, config, registry, window)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.Text,
-		TextTransparency = 0.2,
+		TextTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		BackgroundTransparency = 1,
 		Position = UDim2.new(1, -64, 0, 0),
@@ -7823,9 +7875,9 @@ return function(card, config)
 			if button then
 				local selected = current == option.Value
 				button.BackgroundColor3 = selected and Theme.Accent or Theme.AccentDim
-				button.BackgroundTransparency = selected and Theme.AccentTransparency or 0.55
+				button.BackgroundTransparency = selected and Theme.AccentTransparency or Theme.AccentDimTransparency
 				button.TextColor3 = Theme.Text
-				button.TextTransparency = selected and 0 or 0.25
+				button.TextTransparency = 0
 			end
 		end
 		element.Value = current
@@ -7844,7 +7896,7 @@ return function(card, config)
 			FontFace = Creator.Font(),
 			TextSize = Tokens.FontSizeSmall,
 			TextColor3 = Theme.Text,
-			TextTransparency = 0.25,
+			TextTransparency = 0,
 			LayoutOrder = index,
 			Parent = holder,
 		}, {
@@ -8035,9 +8087,9 @@ return function(parent, config, registry, window)
 		element.Value = selected
 		bar.Visible = selected
 		root.BackgroundColor3 = Theme.AccentDim
-		root.BackgroundTransparency = selected and 0.7 or 1
+		root.BackgroundTransparency = selected and 0 or 1
 		label.TextColor3 = Theme.Text
-		label.TextTransparency = selected and 0 or 0.25
+		label.TextTransparency = 0
 	end
 
 	registry:Add(watch(state, key, config, render))
@@ -8647,7 +8699,7 @@ return function(card, config)
 
 		local knobProps = {
 			Position = UDim2.fromOffset(value and 17 or 1, 1),
-			BackgroundTransparency = value and 0 or 0.4,
+			BackgroundTransparency = 0,
 		}
 
 		if animate then
@@ -8816,7 +8868,7 @@ return function(parent, config, registry, window)
 			})
 
 			window._reg:Connect(row.MouseEnter, function()
-				Motion.To(row, { BackgroundTransparency = 0.85 }, Tokens.AnimFast)
+				Motion.To(row, { BackgroundColor3 = Theme.RowHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(row.MouseLeave, function()
 				Motion.To(row, { BackgroundTransparency = 1 }, Tokens.AnimFast)
@@ -9113,15 +9165,20 @@ return {
 	-- 行
 	RowHover = Color3.fromRGB(16, 34, 56),
 	RowHoverTransparency = 0,
-	RowPressTransparency = 0.35,
+	RowPress = Color3.fromRGB(22, 44, 72),
+	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
+
+	-- 按钮 / 悬停（实色，不用透明度）
+	ButtonHover = Color3.fromRGB(46, 100, 170),
+	TabHover = Color3.fromRGB(34, 62, 96),
 
 	-- Tab
 	Tab = Color3.fromRGB(20, 42, 70),
 	TabTransparency = 0,
 	TabActive = Color3.fromRGB(51, 105, 173),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.3,
+	TabHoverTransparency = 0,
 
 	-- 分隔线 / 滚动条
 	Separator = Color3.fromRGB(56, 56, 64),
@@ -9162,16 +9219,23 @@ return {
 	AccentDim = Color3.fromRGB(218, 231, 248),
 	AccentDimTransparency = 0,
 
+	-- 行
 	RowHover = Color3.fromRGB(232, 240, 251),
 	RowHoverTransparency = 0,
-	RowPressTransparency = 0.35,
+	RowPress = Color3.fromRGB(204, 222, 245),
+	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
 
+	-- 按钮 / 悬停（实色，不用透明度）
+	ButtonHover = Color3.fromRGB(190, 214, 244),
+	TabHover = Color3.fromRGB(218, 228, 242),
+
+	-- Tab
 	Tab = Color3.fromRGB(234, 239, 246),
 	TabTransparency = 0,
 	TabActive = Color3.fromRGB(198, 218, 246),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.3,
+	TabHoverTransparency = 0,
 
 	Separator = Color3.fromRGB(223, 225, 230),
 	SeparatorTransparency = 0,
@@ -9216,7 +9280,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.22.0"
+return "0.23.0"
 end
 
 return __require(1)

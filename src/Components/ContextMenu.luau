@@ -94,7 +94,7 @@ return function(window)
 			})
 
 			window._reg:Connect(row.MouseEnter, function()
-				Motion.To(row, { BackgroundTransparency = 0.85 }, Tokens.AnimFast)
+				Motion.To(row, { BackgroundColor3 = Theme.RowHover, BackgroundTransparency = 0 }, Tokens.AnimFast)
 			end)
 			window._reg:Connect(row.MouseLeave, function()
 				Motion.To(row, { BackgroundTransparency = 1 }, Tokens.AnimFast)

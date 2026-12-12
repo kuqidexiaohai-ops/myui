@@ -28,16 +28,23 @@ return {
 	AccentDim = Color3.fromRGB(218, 231, 248),
 	AccentDimTransparency = 0,
 
+	-- 行
 	RowHover = Color3.fromRGB(232, 240, 251),
 	RowHoverTransparency = 0,
-	RowPressTransparency = 0.35,
+	RowPress = Color3.fromRGB(204, 222, 245),
+	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
 
+	-- 按钮 / 悬停（实色，不用透明度）
+	ButtonHover = Color3.fromRGB(190, 214, 244),
+	TabHover = Color3.fromRGB(218, 228, 242),
+
+	-- Tab
 	Tab = Color3.fromRGB(234, 239, 246),
 	TabTransparency = 0,
 	TabActive = Color3.fromRGB(198, 218, 246),
 	TabActiveTransparency = 0,
-	TabHoverTransparency = 0.3,
+	TabHoverTransparency = 0,
 
 	Separator = Color3.fromRGB(223, 225, 230),
 	SeparatorTransparency = 0,

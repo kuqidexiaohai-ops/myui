@@ -75,14 +75,17 @@ function ThemeFactory.Build(baseColor)
 
 			RowHover = mix(bg, accent, 0.10),
 			RowHoverTransparency = 0,
-			RowPressTransparency = 0.35,
+			RowPress = mix(bg, accent, 0.22),
+			RowPressTransparency = 0,
 			RowSelectedTransparency = 0,
 
+			ButtonHover = mix(bg, accent, 0.45),
+			TabHover = mix(bg, accent, 0.20),
 			Tab = mix(bg, accent, 0.10),
 			TabTransparency = 0,
 			TabActive = mix(bg, accent, 0.34),
 			TabActiveTransparency = 0,
-			TabHoverTransparency = 0.3,
+			TabHoverTransparency = 0,
 
 			Separator = mix(bg, black, 0.14),
 			SeparatorTransparency = 0,
@@ -121,14 +124,17 @@ function ThemeFactory.Build(baseColor)
 
 		RowHover = mix(bg, accent, 0.14),
 		RowHoverTransparency = 0,
-		RowPressTransparency = 0.35,
+		RowPress = mix(bg, accent, 0.30),
+		RowPressTransparency = 0,
 		RowSelectedTransparency = 0,
 
+		ButtonHover = mix(bg, accent, 0.55),
+		TabHover = mix(bg, accent, 0.24),
 		Tab = mix(bg, accent, 0.14),
 		TabTransparency = 0,
 		TabActive = mix(bg, accent, 0.38),
 		TabActiveTransparency = 0,
-		TabHoverTransparency = 0.3,
+		TabHoverTransparency = 0,
 
 		Separator = mix(bg, white, 0.18),
 		SeparatorTransparency = 0,

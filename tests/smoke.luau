@@ -773,30 +773,54 @@ check("Dark / Light 纯色背景", function()
 	Library:SetTheme("Dark")
 end)
 
-check("主题全不透明", function()
-	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90))
-	local theme = Library.Theme
+check("主题全不透明（所有 *Transparency 归零）", function()
+	local function assertOpaque(theme, label)
+		for key, value in pairs(theme) do
+			if type(key) == "string" and string.sub(key, -12) == "Transparency" then
+				assert(value == 0, label .. " 的 " .. key .. " 不是 0: " .. tostring(value))
+			end
+		end
+	end
 
-	assert(theme.BgTransparency == 0, "窗口背景还有透明度")
-	assert(theme.PanelTransparency == 0, "浮层还有透明度")
-	assert(theme.BorderTransparency == 0, "边框还有透明度")
-	assert(theme.AccentDimTransparency == 0, "强调色底还有透明度")
-	assert(theme.TabTransparency == 0, "Tab 还有透明度")
-	assert(theme.TabActiveTransparency == 0, "选中 Tab 还有透明度")
-	assert(theme.SeparatorTransparency == 0, "分隔线还有透明度")
-
-	-- 半透明变体是同色系混出来的实色，不应再等于纯强调色
-	local accent = theme.Accent
-	local dim = theme.AccentDim
-	assert(dim.R ~= accent.R or dim.G ~= accent.G or dim.B ~= accent.B, "强调色底应该是混色后的实色")
-
-	Library:SetTheme("Dark")
 	for _, name in ipairs({ "Dark", "Light" }) do
 		Library:SetTheme(name)
-		assert(Library.Theme.BgTransparency == 0, name .. " 背景还有透明度")
-		assert(Library.Theme.PanelTransparency == 0, name .. " 浮层还有透明度")
-		assert(Library.Theme.TabTransparency == 0, name .. " Tab 还有透明度")
+		assertOpaque(Library.Theme, name)
 	end
+
+	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90))
+	assertOpaque(Library.Theme, "基色推导（深色）")
+
+	Library:ApplyBaseColor(Color3.fromRGB(240, 240, 240))
+	assertOpaque(Library.Theme, "基色推导（浅色）")
+
+	-- 半透明变体是同色系混出来的实色，不应再等于纯强调色
+	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90))
+	local accent = Library.Theme.Accent
+	local dim = Library.Theme.AccentDim
+	assert(dim.R ~= accent.R or dim.G ~= accent.G or dim.B ~= accent.B, "强调色底应该是混色后的实色")
+	assert(Library.Theme.ButtonHover ~= nil, "缺少实色悬停色 ButtonHover")
+	assert(Library.Theme.TabHover ~= nil, "缺少实色悬停色 TabHover")
+
+	Library:SetTheme("Dark")
+end)
+
+check("主题：缺键补齐 + 自定义主题透明度归零", function()
+	Library:RegisterTheme("SmokeCustom", {
+		Bg = Color3.fromRGB(10, 20, 30),
+		BgTransparency = 0.5,
+		PanelTransparency = 0.4,
+		TabHoverTransparency = 0.6,
+	})
+	assert(Library:SetTheme("SmokeCustom"), "切换自定义主题失败")
+
+	assert(Library.Theme.BgTransparency == 0, "BgTransparency 没归零")
+	assert(Library.Theme.PanelTransparency == 0, "PanelTransparency 没归零")
+	assert(Library.Theme.TabHoverTransparency == 0, "TabHoverTransparency 没归零")
+	assert(Library.Theme.Accent ~= nil, "缺的键没有用 Dark 补齐")
+	assert(Library.Theme.Text ~= nil, "缺的键没有用 Dark 补齐")
+	assert(Library.Theme.ButtonHover ~= nil, "新键没有补齐")
+	assert(Library.Theme.Scrollbar ~= nil, "缺的键没有用 Dark 补齐")
+
 	Library:SetTheme("Dark")
 end)
 
@@ -892,6 +916,22 @@ check("Colorpicker：颜色 + 透明度 + 面板吃输入", function()
 	assert(picker.Panel ~= nil, "没建面板")
 	assert(picker.Panel.ClassName == "TextButton", "面板必须是 TextButton（Frame 会漏输入）")
 	assert(picker.Panel.Active == true, "面板必须 Active")
+
+	-- 遮罩：铺满窗口的 TextButton，面板必须是它的子节点（层级保证面板在上）
+	assert(picker.Shield ~= nil, "没建遮罩")
+	assert(picker.Shield.ClassName == "TextButton", "遮罩必须是 TextButton")
+	assert(picker.Shield.Active == true, "遮罩必须 Active")
+	assert(picker.Shield.Visible == true, "打开时遮罩应该可见")
+	assert(picker.Panel.Parent == picker.Shield, "面板必须是遮罩的子节点")
+
+	-- 重复打开 / 关闭 / 再打开：不能出现一开就关
+	picker:Open()
+	assert(picker.Opened == true, "重复打开后状态错了")
+	picker:Close()
+	assert(picker.Opened == false, "没关闭")
+	assert(picker.Shield.Visible == false, "关闭后遮罩还留着（会挡住整个窗口）")
+	picker:Open()
+	assert(picker.Opened == true and picker.Shield.Visible == true, "关闭后打不开")
 
 	picker:SetValue(Color3.fromRGB(255, 0, 0), 0.25)
 	assert(picker:GetAlpha() == 0.25, "透明度写入不对")

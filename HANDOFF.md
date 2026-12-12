@@ -18,11 +18,11 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | **0.21.0**（`src/Version.luau` 是唯一版本号来源） |
+| 版本 | **0.23.0**（`src/Version.luau` 是唯一版本号来源） |
 | 仓库 | `https://github.com/kuqidexiaohai-ops/myui`，分支 `main` |
 | 目录 | `D:\Example ui\MyUI` |
-| 产物 | `dist/MyUI.luau`，**214.8 KB**，49 个模块打包成单文件 |
-| 测试 | `tests/run_smoke.py` + `tests/smoke.luau`，**68 项**冒烟测试，全过 |
+| 产物 | `dist/MyUI.luau`，**227.7 KB**，50 个模块打包成单文件 |
+| 测试 | `tests/run_smoke.py` + `tests/smoke.luau`，**70 项**冒烟测试，全过 |
 | 依赖 | 无（纯 Roblox API + 执行器函数） |
 
 固定链接（排查用）：
@@ -169,6 +169,9 @@ python build\copy_to_workspace.py                        # 4. 可选：同步到
 
 - Colorpicker 边缘拖拽问题已在 v0.20.0 修（退化色值抬高），**用户尚未确认**
 - v0.20.1 修：取色器面板由 Frame 改 TextButton（吃输入），并给 SV/色相条加 `Active = true`，解决"点调色板穿透到下面控件 / 光标卡在调色板里"；Dropdown 面板与右键菜单也加了 `Active = true`。**浮层只要是 Frame 就会漏输入，以后新写浮层一律用 TextButton 或加 Active。**
+- v0.22 加了主题文件与配置的六个操作（`ThemeLibrary` / `SaveManager`）。
+- **v0.23 修：取色器"打不开 / 一开就关"**——遮罩不再和面板平级，而是**把面板做成遮罩的子节点**（层级保证面板在上），遮罩点击关闭加了 0.18s 的"刚打开"保护，`Close()` 改成无条件收起（不会留下挡住整窗的透明遮罩）。
+- **v0.23 修：主题全不透明**——`ThemeManager.Normalize` 会把任何来源（内置 / 基色推导 / 自定义 / 老主题文件）的 `*Transparency` 一律归零，并用 Dark 补齐缺失键；悬停/按下改成实色 `ButtonHover` / `RowHover` / `RowPress` / `TabHover`，不再靠透明度。
 - 没有：手柄导航、无障碍、本地化、多语言
 - 没有：Plot 的坐标轴/网格、Tree 的多选、Table 的排序
 - 可考虑：配置导入/导出字符串、主题分享、窗口透明度、控件级 Tooltip（用户明确不要，别再提）

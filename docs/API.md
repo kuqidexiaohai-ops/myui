@@ -557,4 +557,17 @@ Library.SaveManager:ClearAutoload()    -- 重置自动加载
 ### 不透明主题
 
 内置 Dark / Light 与 `ApplyBaseColor` 推导的配色都是**全不透明**（`*Transparency = 0`）。
-需要"半透明"观感的地方用**预先混色**得到的实色，所以拖动窗口或滑动取色器不会透出后面的内容。
+需要"半透明"观感的地方用**预先混色**得到的实色（`ButtonHover`、`RowHover`、`RowPress`、`TabHover`），
+所以拖动窗口或滑动取色器不会透出后面的内容。
+
+`Library:RegisterTheme` / `ThemeLibrary:Load` 进来的主题会被 `ThemeManager.Normalize` 处理：
+
+1. 缺的键用 Dark 的默认值补齐（老主题文件、手写主题都不会因为少键报错）；
+2. 所有 `*Transparency` 强制归零（老主题里存的 0.46 之类不会再让界面变透）。
+
+### 取色器浮层的行为
+
+- 打开时会在窗口内放一层**铺满的遮罩**（TextButton），面板是遮罩的子节点：
+  点面板 = 操作取色器，点面板以外 = 关闭取色器，期间下面的控件收不到点击/悬停。
+- 面板以外点击关闭有 0.18s 的"刚打开"保护，避免打开的那一次点击把它立刻关掉。
+- 拖动 SV / 色相 / Alpha 时，即使指针移出面板也不会把事件漏给下面（`updateFromInput` 只认面板范围）。
