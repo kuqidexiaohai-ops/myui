@@ -520,3 +520,41 @@ Library.Device.Viewport()
 Library.Safe.LastError     -- 最近一次被捕获的回调错误（nil 表示没有）
 Library:Destroy()          -- 卸载整个 UI
 ```
+
+
+## 主题文件 / 配置操作
+
+### 主题（持久化）
+
+```lua
+Library.ThemeLibrary:Save("Neon")        -- 创建 / 覆盖（用当前调色板）
+Library.ThemeLibrary:Load("Neon")
+Library.ThemeLibrary:List()
+Library.ThemeLibrary:Delete("Neon")
+Library.ThemeLibrary:SetDefault("Neon")  -- 下次启动自动用
+Library.ThemeLibrary:GetDefault()
+Library.ThemeLibrary:ClearDefault()
+```
+
+Theme 页按钮：创建主题 / 加载主题 / 覆盖主题 / 删除主题 / 设为默认主题 / 重置默认主题。
+文件：`MyUI/themes/<名字>.luau`，默认主题记录在 `MyUI/themes/_default.txt`。
+
+### 配置
+
+```lua
+Library.SaveManager:Save("pvp")        -- 创建 / 覆盖
+Library.SaveManager:Load("pvp")
+Library.SaveManager:Exists("pvp")
+Library.SaveManager:List()
+Library.SaveManager:Delete("pvp")
+Library.SaveManager:SetAutoload("pvp")
+Library.SaveManager:GetAutoload()
+Library.SaveManager:ClearAutoload()    -- 重置自动加载
+```
+
+配置页按钮：创建配置 / 加载配置 / 覆盖配置 / 删除配置（二次确认）/ 设为自动加载 / 重置自动加载。
+
+### 不透明主题
+
+内置 Dark / Light 与 `ApplyBaseColor` 推导的配色都是**全不透明**（`*Transparency = 0`）。
+需要"半透明"观感的地方用**预先混色**得到的实色，所以拖动窗口或滑动取色器不会透出后面的内容。
