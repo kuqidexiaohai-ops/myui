@@ -163,15 +163,6 @@ Heavy:LazySection("50 个开关", function(section)
 	end
 end)
 
--- ===== Tab 4：Theme（可视化改色）=====
-local ThemeTab = Window:Tab { Name = "Theme" }
-
-ThemeTab:Paragraph {
-	Text = "选一个颜色，整个界面会跟着它变（深色底、标题栏、Tab、边框都会自动推导）。满意后填名字保存。",
-}
-
-Library.ThemeEditor:Build(ThemeTab)
-
 -- ===== Tab 5：Widgets（图片 / 表格 / 树 / 折线图 / 弹窗）=====
 local Widgets = Window:Tab { Name = "Widgets" }
 local Showcase = Widgets:Section("展示")
@@ -324,30 +315,19 @@ Extra:Histogram {
 	Height = 70,
 }
 
--- ===== Tab 7：Settings（配置 + 设置）=====
-local Settings = Window:Tab { Name = "Settings" }
+-- ===== 最后的「设置」：一个下拉里切 主题 / 配置 =====
+local Settings = Window:Tab { Name = "设置" }
 
--- 配置系统放最上面，进页面就能看到
-Library.SaveManager:SetFolder("MyUI/configs")
-Library.SaveManager:BuildSection(Settings)
-
-local Appearance = Settings:Section("Appearance")
-
-Appearance:Dropdown {
-	Name = "ui.theme",
-	Text = "Theme",
-	Values = Library:Themes(),
-	Default = Library:GetTheme(),
-	Callback = function(name)
-		local ok, err = Library:SetTheme(name)
-		Library:Notify {
-			Title = "主题",
-			Content = ok and ("已切换到 " .. name) or tostring(err),
-			Duration = 2,
-			Type = ok and "success" or "error",
-		}
-	end,
+local settingsPages = Settings:Pages {
+	Text = "设置页面",
+	Values = { "主题", "配置" },
+	Default = "主题",
 }
+
+-- ---------- 主题页 ----------
+Library.ThemeEditor:Build(settingsPages["主题"])
+
+local Appearance = settingsPages["主题"]:Section("窗口")
 
 Appearance:Input {
 	Name = "ui.title",
@@ -359,8 +339,6 @@ Appearance:Input {
 	end,
 }
 
-Appearance:Divider()
-
 Appearance:Button {
 	Text = "弹一个错误回调（测试保护）",
 	Callback = function()
@@ -368,7 +346,7 @@ Appearance:Button {
 	end,
 }
 
-local Interface = Settings:Section("界面")
+local Interface = settingsPages["主题"]:Section("界面")
 
 Interface:Keybind {
 	Name = "ui.togglekey",
@@ -395,6 +373,10 @@ Interface:Button {
 		Library:SetUIVisible(false)
 	end,
 }
+
+-- ---------- 配置页 ----------
+Library.SaveManager:SetFolder("MyUI/configs")
+Library.SaveManager:BuildSection(settingsPages["配置"])
 
 local loaded, loadError = Library.SaveManager:LoadAutoload()
 if loaded then

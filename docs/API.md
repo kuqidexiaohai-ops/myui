@@ -597,3 +597,39 @@ Library.SaveManager:ClearAutoload()    -- 重置自动加载
 
 `Save("C:\x\Neon.luau")` 这类名字会被自动清洗成 `Neon`。
 目录只用 `makefolder(目标目录)` 一次，不再逐段创建（避免多套一层目录）。
+
+
+## v0.26 新增
+
+### Tab:Pages（一个下拉切页面）
+
+```lua
+local pages, switcher = Tab:Pages {
+    Text = "设置页面",
+    Values = { "主题", "配置" },
+    Default = "主题",
+}
+pages["主题"]:Section("主题")   -- 每个页面像 Tab 一样使用
+pages["配置"]:Section("配置")
+```
+
+### 模式名称
+
+Theme 页模式改为「蓝色 / 白色」：
+- 蓝色 = Dark（ImGui 经典蓝，背景深蓝不是纯黑）
+- 白色 = Light（纯白）
+
+对应代码仍是 `Library:SetTheme("Dark" / "Light")`。
+
+### 窗口收起
+
+标题栏点击 ▼ 收起后，标题栏变为半透明（颜色仍跟随主题的 TitleBg），展开后恢复不透明。
+
+### 搜索栏
+
+搜索视图顶部是一体式搜索栏：输入框 + 竖分割线 + 「关闭」按钮，不再像单独贴上去的按钮。
+
+### Tab 快捷方法
+
+Tab 现在直接支持所有 Section 方法：
+`Drag / Vector2 / Vector3 / Radio / ProgressBar / SeparatorText / SmallButton / ImageButton / Selectable / Histogram / Indent / Row`

@@ -36,13 +36,15 @@ function ThemeEditor:Build(tab)
 	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
-	-- 模式：Dark = 黑色系，Light = 白色系。
-	-- Light 模式下主题色再怎么暗，也会保持白底（由 ThemeManager.Mode() 决定），不会被翻成黑底。
+	-- 模式：蓝色 = ImGui 经典深蓝底，白色 = 纯白底。
+	local MODE_LABELS = { Dark = "蓝色", Light = "白色" }
+	local LABEL_MODES = { ["蓝色"] = "Dark", ["白色"] = "Light" }
+
 	local picker
 	local mode = section:Dropdown {
 		Text = "模式",
-		Values = { "Dark", "Light" },
-		Default = ThemeManager.Mode(),
+		Values = { "蓝色", "白色" },
+		Default = MODE_LABELS[ThemeManager.Mode()] or "蓝色",
 	}
 
 	picker = section:Colorpicker {
@@ -55,7 +57,11 @@ function ThemeEditor:Build(tab)
 	self.Picker = picker
 	self.Mode = mode
 
-	mode:OnChanged(function(name)
+	mode:OnChanged(function(label)
+		local name = LABEL_MODES[label]
+		if not name then
+			return
+		end
 		library:SetTheme(name)
 		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
 		library:ApplyBaseColor(picker:GetValue(), name)

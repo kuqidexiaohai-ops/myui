@@ -764,9 +764,11 @@ check("浅色模式：亮色主题色推导白底", function()
 	window:Destroy()
 end)
 
-check("Dark / Light 纯色背景", function()
+check("Dark = ImGui 蓝 / Light = 纯白", function()
 	Library:SetTheme("Dark")
-	assert(Library.Theme.Bg.R == 0 and Library.Theme.Bg.G == 0 and Library.Theme.Bg.B == 0, "Dark 背景应该是纯黑")
+	local dark = Library.Theme.Bg
+	assert(dark.B > dark.R, "Dark 背景应该是 ImGui 蓝色（蓝色分量更高）")
+	assert(dark.R + dark.G + dark.B > 0.15, "Dark 背景不该是纯黑")
 
 	Library:SetTheme("Light")
 	assert(Library.Theme.Bg.R == 1 and Library.Theme.Bg.G == 1 and Library.Theme.Bg.B == 1, "Light 背景应该是纯白")
@@ -923,6 +925,35 @@ check("执行器返回完整 Windows 路径时也能认出主题/配置", functi
 	assert(configs:Delete("WinCfg"), "配置删除失败")
 
 	Library:SetTheme("Dark")
+end)
+
+check("Tab:Pages 页面切换 + 新控件快捷方法", function()
+	local window = Library:Window { Title = "Pages", Size = UDim2.fromOffset(560, 420) }
+	local tab = window:Tab { Name = "设置" }
+
+	local pages, switcher = tab:Pages {
+		Text = "设置页面",
+		Values = { "主题", "配置" },
+		Default = "主题",
+	}
+	assert(pages["主题"] ~= nil and pages["配置"] ~= nil, "页面没创建")
+	assert(switcher ~= nil, "切换下拉没创建")
+	assert(pages["主题"].Frame.Visible == true, "默认页应该可见")
+	assert(pages["配置"].Frame.Visible == false, "其它页应该隐藏")
+
+	pages["主题"]:Section("主题"):Toggle { Text = "主题里的控件" }
+	pages["配置"]:Section("配置"):Toggle { Text = "配置里的控件" }
+
+	-- Tab 上的快捷方法（之前 example 调 Section 方法会报 missing）
+	assert(tab:SeparatorText("排版") ~= nil, "SeparatorText 快捷方法缺失")
+	local indented = tab:Indent(16)
+	assert(indented ~= nil, "Indent 快捷方法缺失")
+	indented:Toggle { Text = "缩进里的开关" }
+	local row = tab:Row { Justify = "Left" }
+	assert(row ~= nil, "Row 快捷方法缺失")
+	row:SmallButton { Text = "小按钮" }
+
+	window:Destroy()
 end)
 
 check("重复加载（热重载）", function()

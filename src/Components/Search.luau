@@ -89,12 +89,32 @@ return function(window)
 		Parent = view,
 	})
 
-	local box = Creator.New("TextBox", {
-		Name = "SearchBox",
-		Size = UDim2.new(1, -58, 0, 26),
-		Position = UDim2.fromOffset(8, 6),
+	-- 搜索栏做成一体：输入框 + 竖分割线 + 关闭，共用同一个底
+	local searchField = Creator.New("Frame", {
+		Name = "SearchField",
+		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.fromOffset(8, 5),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 31,
+		Parent = inputBar,
+	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+	})
+	local boxStroke = Creator.New("UIStroke", {
+		Thickness = Tokens.Border,
+		Color = Theme.Border,
+		Transparency = Theme.BorderTransparency,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = searchField,
+	})
+
+	local box = Creator.New("TextBox", {
+		Name = "SearchBox",
+		Size = UDim2.new(1, -58, 1, 0),
+		Position = UDim2.fromOffset(8, 0),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
@@ -105,19 +125,25 @@ return function(window)
 		ClearTextOnFocus = false,
 		Text = "",
 		ZIndex = 32,
-		Parent = inputBar,
+		Parent = searchField,
 	}, {
 		Creator.New("UIPadding", {
-			PaddingLeft = UDim.new(0, 8),
-			PaddingRight = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 2),
+			PaddingRight = UDim.new(0, 2),
 		}),
 	})
-	local boxStroke = Creator.New("UIStroke", {
-		Thickness = Tokens.Border,
-		Color = Theme.Border,
-		Transparency = Theme.BorderTransparency,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = box,
+
+	-- 竖分割线：把关闭按钮和输入区隔开
+	local divider = Creator.New("Frame", {
+		Name = "Divider",
+		Size = UDim2.new(0, 1, 0, 16),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -48, 0.5, 0),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 32,
+		Parent = searchField,
 	})
 
 	local closeButton = Creator.New("TextButton", {
@@ -126,17 +152,15 @@ return function(window)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
-		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = Theme.AccentDimTransparency,
+		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(40, 26),
+		Size = UDim2.new(0, 45, 1, 0),
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -8, 0, 6),
+		Position = UDim2.new(1, 0, 0, 0),
 		ZIndex = 32,
-		Parent = inputBar,
+		Parent = searchField,
 	})
-	Creator.Corner(closeButton, Tokens.Radius)
 
 	local list = Creator.New("ScrollingFrame", {
 		Name = "Results",
@@ -359,13 +383,14 @@ return function(window)
 	-- ===== 主题 =====
 	window._reg:Add(window:OnTheme(function()
 		view.BackgroundColor3 = Theme.Bg
-		box.BackgroundColor3 = Theme.AccentDim
+		searchField.BackgroundColor3 = Theme.AccentDim
+		searchField.BackgroundTransparency = Theme.AccentDimTransparency
 		box.TextColor3 = Theme.Text
 		box.PlaceholderColor3 = Theme.TextMuted
 		boxStroke.Color = Theme.Border
+		divider.BackgroundColor3 = Theme.Separator
+		divider.BackgroundTransparency = Theme.SeparatorTransparency
 		closeButton.TextColor3 = Theme.TextMuted
-		closeButton.BackgroundColor3 = Theme.AccentDim
-		closeButton.BackgroundTransparency = Theme.AccentDimTransparency
 		glassStroke.Color = Theme.TextMuted
 		handle.BackgroundColor3 = Theme.TextMuted
 		list.ScrollBarImageColor3 = Theme.Scrollbar

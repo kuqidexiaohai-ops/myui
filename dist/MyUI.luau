@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.25.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-14 23:42 UTC
+    MyUI v0.26.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-14 23:52 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -851,13 +851,15 @@ function ThemeEditor:Build(tab)
 	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
-	-- 模式：Dark = 黑色系，Light = 白色系。
-	-- Light 模式下主题色再怎么暗，也会保持白底（由 ThemeManager.Mode() 决定），不会被翻成黑底。
+	-- 模式：蓝色 = ImGui 经典深蓝底，白色 = 纯白底。
+	local MODE_LABELS = { Dark = "蓝色", Light = "白色" }
+	local LABEL_MODES = { ["蓝色"] = "Dark", ["白色"] = "Light" }
+
 	local picker
 	local mode = section:Dropdown {
 		Text = "模式",
-		Values = { "Dark", "Light" },
-		Default = ThemeManager.Mode(),
+		Values = { "蓝色", "白色" },
+		Default = MODE_LABELS[ThemeManager.Mode()] or "蓝色",
 	}
 
 	picker = section:Colorpicker {
@@ -870,7 +872,11 @@ function ThemeEditor:Build(tab)
 	self.Picker = picker
 	self.Mode = mode
 
-	mode:OnChanged(function(name)
+	mode:OnChanged(function(label)
+		local name = LABEL_MODES[label]
+		if not name then
+			return
+		end
 		library:SetTheme(name)
 		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
 		library:ApplyBaseColor(picker:GetValue(), name)
@@ -2204,12 +2210,32 @@ return function(window)
 		Parent = view,
 	})
 
-	local box = Creator.New("TextBox", {
-		Name = "SearchBox",
-		Size = UDim2.new(1, -58, 0, 26),
-		Position = UDim2.fromOffset(8, 6),
+	-- 搜索栏做成一体：输入框 + 竖分割线 + 关闭，共用同一个底
+	local searchField = Creator.New("Frame", {
+		Name = "SearchField",
+		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.fromOffset(8, 5),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 31,
+		Parent = inputBar,
+	}, {
+		Creator.New("UICorner", { CornerRadius = UDim.new(0, Tokens.Radius) }),
+	})
+	local boxStroke = Creator.New("UIStroke", {
+		Thickness = Tokens.Border,
+		Color = Theme.Border,
+		Transparency = Theme.BorderTransparency,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = searchField,
+	})
+
+	local box = Creator.New("TextBox", {
+		Name = "SearchBox",
+		Size = UDim2.new(1, -58, 1, 0),
+		Position = UDim2.fromOffset(8, 0),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
@@ -2220,19 +2246,25 @@ return function(window)
 		ClearTextOnFocus = false,
 		Text = "",
 		ZIndex = 32,
-		Parent = inputBar,
+		Parent = searchField,
 	}, {
 		Creator.New("UIPadding", {
-			PaddingLeft = UDim.new(0, 8),
-			PaddingRight = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 2),
+			PaddingRight = UDim.new(0, 2),
 		}),
 	})
-	local boxStroke = Creator.New("UIStroke", {
-		Thickness = Tokens.Border,
-		Color = Theme.Border,
-		Transparency = Theme.BorderTransparency,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = box,
+
+	-- 竖分割线：把关闭按钮和输入区隔开
+	local divider = Creator.New("Frame", {
+		Name = "Divider",
+		Size = UDim2.new(0, 1, 0, 16),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -48, 0.5, 0),
+		BackgroundColor3 = Theme.Separator,
+		BackgroundTransparency = Theme.SeparatorTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 32,
+		Parent = searchField,
 	})
 
 	local closeButton = Creator.New("TextButton", {
@@ -2241,17 +2273,15 @@ return function(window)
 		FontFace = Creator.Font(),
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
-		BackgroundColor3 = Theme.AccentDim,
-		BackgroundTransparency = Theme.AccentDimTransparency,
+		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(40, 26),
+		Size = UDim2.new(0, 45, 1, 0),
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -8, 0, 6),
+		Position = UDim2.new(1, 0, 0, 0),
 		ZIndex = 32,
-		Parent = inputBar,
+		Parent = searchField,
 	})
-	Creator.Corner(closeButton, Tokens.Radius)
 
 	local list = Creator.New("ScrollingFrame", {
 		Name = "Results",
@@ -2474,13 +2504,14 @@ return function(window)
 	-- ===== 主题 =====
 	window._reg:Add(window:OnTheme(function()
 		view.BackgroundColor3 = Theme.Bg
-		box.BackgroundColor3 = Theme.AccentDim
+		searchField.BackgroundColor3 = Theme.AccentDim
+		searchField.BackgroundTransparency = Theme.AccentDimTransparency
 		box.TextColor3 = Theme.Text
 		box.PlaceholderColor3 = Theme.TextMuted
 		boxStroke.Color = Theme.Border
+		divider.BackgroundColor3 = Theme.Separator
+		divider.BackgroundTransparency = Theme.SeparatorTransparency
 		closeButton.TextColor3 = Theme.TextMuted
-		closeButton.BackgroundColor3 = Theme.AccentDim
-		closeButton.BackgroundTransparency = Theme.AccentDimTransparency
 		glassStroke.Color = Theme.TextMuted
 		handle.BackgroundColor3 = Theme.TextMuted
 		list.ScrollBarImageColor3 = Theme.Scrollbar
@@ -2516,7 +2547,7 @@ Section.__index = Section
 
 local sectionOrder = 0
 
-function Section.new(tab, title)
+function Section.new(tab, title, parent)
 	local self = setmetatable({}, Section)
 	sectionOrder = sectionOrder + 1
 	self.Tab = tab
@@ -2528,7 +2559,7 @@ function Section.new(tab, title)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		LayoutOrder = sectionOrder,
-		Parent = tab.Container,
+		Parent = parent or tab.Container,
 	})
 	Creator.List(self.Frame, Tokens.Gap)
 
@@ -3199,6 +3230,102 @@ function Tab:Plot(config)
 	return self:_flat():Plot(config)
 end
 
+function Tab:Drag(config)
+	return self:_flat():Drag(config)
+end
+
+function Tab:Vector2(config)
+	return self:_flat():Vector2(config)
+end
+
+function Tab:Vector3(config)
+	return self:_flat():Vector3(config)
+end
+
+function Tab:Radio(config)
+	return self:_flat():Radio(config)
+end
+
+function Tab:ProgressBar(config)
+	return self:_flat():ProgressBar(config)
+end
+
+function Tab:SeparatorText(config)
+	return self:_flat():SeparatorText(config)
+end
+
+function Tab:SmallButton(config)
+	return self:_flat():SmallButton(config)
+end
+
+function Tab:ImageButton(config)
+	return self:_flat():ImageButton(config)
+end
+
+function Tab:Selectable(config)
+	return self:_flat():Selectable(config)
+end
+
+function Tab:Histogram(config)
+	return self:_flat():Histogram(config)
+end
+
+function Tab:Indent(amount)
+	return self:_flat():Indent(amount)
+end
+
+function Tab:Row(config)
+	return self:_flat():Row(config)
+end
+
+--[[
+    设置菜单这种「一个下拉切几页」的布局：
+        local pages = Tab:Pages { Text = "设置页面", Values = { "主题", "配置" } }
+        pages["主题"]:Section("主题")      -- 每个页面就像一个 Tab，可以建 Section
+        pages["配置"]:Section("配置")
+]]
+function Tab:Pages(config)
+	config = config or {}
+	local values = config.Values or {}
+
+	local switcher = self:Dropdown {
+		Text = config.Text or "页面",
+		Values = values,
+		Default = config.Default or values[1],
+	}
+
+	local pages = {}
+	for _, name in ipairs(values) do
+		local page = { Tab = self, Name = name, Window = self.Window }
+		page.Frame = Creator.New("Frame", {
+			Name = "Page_" .. tostring(name),
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Visible = false,
+			Parent = self.Container,
+		})
+		Creator.List(page.Frame, Tokens.Gap)
+
+		function page:Section(title)
+			return Section.new(self.Tab, title, page.Frame)
+		end
+
+		pages[name] = page
+	end
+
+	local function show(selected)
+		for name, page in pairs(pages) do
+			page.Frame.Visible = (name == selected)
+		end
+	end
+
+	switcher:OnChanged(show)
+	show(switcher:GetValue() or config.Default or values[1])
+
+	return pages, switcher
+end
+
 return Tab
 end
 
@@ -3852,6 +3979,10 @@ function Window.new(config)
 		self.CollapseButton.TextColor3 = Theme.TextMuted
 		self.Separator.BackgroundColor3 = Theme.Separator
 		self.Separator.BackgroundTransparency = Theme.SeparatorTransparency
+
+		-- 标题栏跟主题（收起时半透明，展开时不透明）
+		self.TitleBar.BackgroundColor3 = Theme.TitleBg
+		self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
 		self.Content.ScrollBarImageColor3 = Theme.Scrollbar
 		self.Content.ScrollBarImageTransparency = Theme.ScrollbarTransparency
 
@@ -3915,6 +4046,8 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = false
 		self.ResizeCornerV.Visible = false
 		self.CollapseButton.Text = "▶"
+		-- 收起时标题栏半透明（颜色仍跟随主题）
+		self.TitleBar.BackgroundTransparency = 0.5
 	else
 		if self._expandedSize then
 			self.Root.Size = self._expandedSize
@@ -3926,6 +4059,7 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = true
 		self.ResizeCornerV.Visible = true
 		self.CollapseButton.Text = "▼"
+		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 	end
 end
 
@@ -3933,7 +4067,8 @@ function Window:ToggleCollapsed()
 	self:SetCollapsed(not self.Collapsed)
 end
 
-function Window:SetFocused(focused, force)	if self.Focused == focused and not force then
+function Window:SetFocused(focused, force)
+	if self.Focused == focused and not force then
 		return
 	end
 	self.Focused = focused
@@ -3941,9 +4076,9 @@ function Window:SetFocused(focused, force)	if self.Focused == focused and not fo
 		self.Library:RaiseWindow(self)
 	end
 
-	-- 标题栏不再随聚焦变色，始终跟随主题
+	-- 标题栏不再随聚焦变色，始终跟随主题（收起时半透明）
 	self.TitleBar.BackgroundColor3 = Theme.TitleBg
-	self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
+	self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
 end
 
 function Window:_enableDrag()
@@ -9515,61 +9650,61 @@ end
 
 __M[47] = function() --[[ Themes/Dark ]]
 --!nocheck
--- 深色主题（全不透明版本）
--- 所有 *Transparency 都是 0；半透明效果改成"预先混好色的实色"。
+-- 深色主题（ImGui 经典蓝，全不透明）
+-- 背景是深蓝而不是纯黑；标题栏/按钮/选区都用 ImGui 经典的蓝色系。
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
 
 return {
-	-- 窗口（纯黑）
-	Bg = Color3.fromRGB(0, 0, 0),
+	-- 窗口（ImGui 经典深蓝）
+	Bg = Color3.fromRGB(22, 33, 48),
 	BgTransparency = 0,
-	Border = Color3.fromRGB(56, 56, 64),
+	Border = Color3.fromRGB(78, 108, 146),
 	BorderTransparency = 0,
 
 	-- 标题栏（不随聚焦变色，只跟主题）
-	TitleBg = Color3.fromRGB(26, 26, 30),
+	TitleBg = Color3.fromRGB(41, 74, 122),
 	TitleBgTransparency = 0,
-	TitleBgActive = Color3.fromRGB(33, 52, 82),
+	TitleBgActive = Color3.fromRGB(49, 88, 143),
 	TitleBgActiveTransparency = 0,
 
 	-- 浮层（下拉 / 取色器 / 搜索结果）
-	Panel = Color3.fromRGB(22, 22, 24),
+	Panel = Color3.fromRGB(28, 42, 60),
 	PanelTransparency = 0,
 
 	-- 文字
-	Text = Color3.fromRGB(255, 255, 255),
+	Text = Color3.fromRGB(236, 240, 246),
 	TextTransparency = 0,
-	TextMuted = Color3.fromRGB(138, 138, 148),
+	TextMuted = Color3.fromRGB(150, 166, 186),
 	TextMutedTransparency = 0,
 
 	-- 强调色
-	Accent = Color3.fromRGB(66, 150, 250),
+	Accent = Color3.fromRGB(86, 156, 255),
 	AccentTransparency = 0,
-	AccentDim = Color3.fromRGB(36, 81, 135),
+	AccentDim = Color3.fromRGB(38, 62, 96),
 	AccentDimTransparency = 0,
 
 	-- 行
-	RowHover = Color3.fromRGB(16, 34, 56),
+	RowHover = Color3.fromRGB(30, 48, 72),
 	RowHoverTransparency = 0,
-	RowPress = Color3.fromRGB(22, 44, 72),
+	RowPress = Color3.fromRGB(26, 42, 64),
 	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
 
-	-- 按钮 / 悬停（实色，不用透明度）
-	ButtonHover = Color3.fromRGB(46, 100, 170),
-	TabHover = Color3.fromRGB(34, 62, 96),
+	-- 按钮 / 悬停（实色）
+	ButtonHover = Color3.fromRGB(52, 84, 128),
+	TabHover = Color3.fromRGB(38, 60, 90),
 
 	-- Tab
-	Tab = Color3.fromRGB(20, 42, 70),
+	Tab = Color3.fromRGB(30, 48, 74),
 	TabTransparency = 0,
-	TabActive = Color3.fromRGB(51, 105, 173),
+	TabActive = Color3.fromRGB(58, 104, 163),
 	TabActiveTransparency = 0,
 	TabHoverTransparency = 0,
 
 	-- 分隔线 / 滚动条
-	Separator = Color3.fromRGB(56, 56, 64),
+	Separator = Color3.fromRGB(56, 80, 110),
 	SeparatorTransparency = 0,
-	Scrollbar = Color3.fromRGB(79, 79, 79),
+	Scrollbar = Color3.fromRGB(84, 114, 150),
 	ScrollbarTransparency = 0,
 }
 end
@@ -9666,7 +9801,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.25.0"
+return "0.26.0"
 end
 
 return __require(1)

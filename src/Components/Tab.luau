@@ -253,4 +253,100 @@ function Tab:Plot(config)
 	return self:_flat():Plot(config)
 end
 
+function Tab:Drag(config)
+	return self:_flat():Drag(config)
+end
+
+function Tab:Vector2(config)
+	return self:_flat():Vector2(config)
+end
+
+function Tab:Vector3(config)
+	return self:_flat():Vector3(config)
+end
+
+function Tab:Radio(config)
+	return self:_flat():Radio(config)
+end
+
+function Tab:ProgressBar(config)
+	return self:_flat():ProgressBar(config)
+end
+
+function Tab:SeparatorText(config)
+	return self:_flat():SeparatorText(config)
+end
+
+function Tab:SmallButton(config)
+	return self:_flat():SmallButton(config)
+end
+
+function Tab:ImageButton(config)
+	return self:_flat():ImageButton(config)
+end
+
+function Tab:Selectable(config)
+	return self:_flat():Selectable(config)
+end
+
+function Tab:Histogram(config)
+	return self:_flat():Histogram(config)
+end
+
+function Tab:Indent(amount)
+	return self:_flat():Indent(amount)
+end
+
+function Tab:Row(config)
+	return self:_flat():Row(config)
+end
+
+--[[
+    设置菜单这种「一个下拉切几页」的布局：
+        local pages = Tab:Pages { Text = "设置页面", Values = { "主题", "配置" } }
+        pages["主题"]:Section("主题")      -- 每个页面就像一个 Tab，可以建 Section
+        pages["配置"]:Section("配置")
+]]
+function Tab:Pages(config)
+	config = config or {}
+	local values = config.Values or {}
+
+	local switcher = self:Dropdown {
+		Text = config.Text or "页面",
+		Values = values,
+		Default = config.Default or values[1],
+	}
+
+	local pages = {}
+	for _, name in ipairs(values) do
+		local page = { Tab = self, Name = name, Window = self.Window }
+		page.Frame = Creator.New("Frame", {
+			Name = "Page_" .. tostring(name),
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Visible = false,
+			Parent = self.Container,
+		})
+		Creator.List(page.Frame, Tokens.Gap)
+
+		function page:Section(title)
+			return Section.new(self.Tab, title, page.Frame)
+		end
+
+		pages[name] = page
+	end
+
+	local function show(selected)
+		for name, page in pairs(pages) do
+			page.Frame.Visible = (name == selected)
+		end
+	end
+
+	switcher:OnChanged(show)
+	show(switcher:GetValue() or config.Default or values[1])
+
+	return pages, switcher
+end
+
 return Tab

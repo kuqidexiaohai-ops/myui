@@ -358,6 +358,10 @@ function Window.new(config)
 		self.CollapseButton.TextColor3 = Theme.TextMuted
 		self.Separator.BackgroundColor3 = Theme.Separator
 		self.Separator.BackgroundTransparency = Theme.SeparatorTransparency
+
+		-- 标题栏跟主题（收起时半透明，展开时不透明）
+		self.TitleBar.BackgroundColor3 = Theme.TitleBg
+		self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
 		self.Content.ScrollBarImageColor3 = Theme.Scrollbar
 		self.Content.ScrollBarImageTransparency = Theme.ScrollbarTransparency
 
@@ -421,6 +425,8 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = false
 		self.ResizeCornerV.Visible = false
 		self.CollapseButton.Text = "▶"
+		-- 收起时标题栏半透明（颜色仍跟随主题）
+		self.TitleBar.BackgroundTransparency = 0.5
 	else
 		if self._expandedSize then
 			self.Root.Size = self._expandedSize
@@ -432,6 +438,7 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = true
 		self.ResizeCornerV.Visible = true
 		self.CollapseButton.Text = "▼"
+		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 	end
 end
 
@@ -439,7 +446,8 @@ function Window:ToggleCollapsed()
 	self:SetCollapsed(not self.Collapsed)
 end
 
-function Window:SetFocused(focused, force)	if self.Focused == focused and not force then
+function Window:SetFocused(focused, force)
+	if self.Focused == focused and not force then
 		return
 	end
 	self.Focused = focused
@@ -447,9 +455,9 @@ function Window:SetFocused(focused, force)	if self.Focused == focused and not fo
 		self.Library:RaiseWindow(self)
 	end
 
-	-- 标题栏不再随聚焦变色，始终跟随主题
+	-- 标题栏不再随聚焦变色，始终跟随主题（收起时半透明）
 	self.TitleBar.BackgroundColor3 = Theme.TitleBg
-	self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
+	self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
 end
 
 function Window:_enableDrag()

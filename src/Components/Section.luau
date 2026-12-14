@@ -15,7 +15,7 @@ Section.__index = Section
 
 local sectionOrder = 0
 
-function Section.new(tab, title)
+function Section.new(tab, title, parent)
 	local self = setmetatable({}, Section)
 	sectionOrder = sectionOrder + 1
 	self.Tab = tab
@@ -27,7 +27,7 @@ function Section.new(tab, title)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		LayoutOrder = sectionOrder,
-		Parent = tab.Container,
+		Parent = parent or tab.Container,
 	})
 	Creator.List(self.Frame, Tokens.Gap)
 
