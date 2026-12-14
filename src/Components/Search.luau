@@ -91,7 +91,7 @@ return function(window)
 
 	local box = Creator.New("TextBox", {
 		Name = "SearchBox",
-		Size = UDim2.new(1, -34, 0, 26),
+		Size = UDim2.new(1, -58, 0, 26),
 		Position = UDim2.fromOffset(8, 6),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
@@ -122,19 +122,21 @@ return function(window)
 
 	local closeButton = Creator.New("TextButton", {
 		Name = "CloseSearch",
-		Text = "×",
+		Text = "关闭",
 		FontFace = Creator.Font(),
-		TextSize = 14,
+		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
-		BackgroundTransparency = 1,
+		BackgroundColor3 = Theme.AccentDim,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(22, 26),
+		Size = UDim2.fromOffset(40, 26),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -8, 0, 6),
 		ZIndex = 32,
 		Parent = inputBar,
 	})
+	Creator.Corner(closeButton, Tokens.Radius)
 
 	local list = Creator.New("ScrollingFrame", {
 		Name = "Results",
@@ -327,6 +329,14 @@ return function(window)
 		search:Close()
 	end)
 
+	window._reg:Connect(closeButton.MouseEnter, function()
+		closeButton.TextColor3 = Theme.Text
+	end)
+
+	window._reg:Connect(closeButton.MouseLeave, function()
+		closeButton.TextColor3 = Theme.TextMuted
+	end)
+
 	window._reg:Connect(box:GetPropertyChangedSignal("Text"), function()
 		if not opened then
 			return
@@ -354,6 +364,8 @@ return function(window)
 		box.PlaceholderColor3 = Theme.TextMuted
 		boxStroke.Color = Theme.Border
 		closeButton.TextColor3 = Theme.TextMuted
+		closeButton.BackgroundColor3 = Theme.AccentDim
+		closeButton.BackgroundTransparency = Theme.AccentDimTransparency
 		glassStroke.Color = Theme.TextMuted
 		handle.BackgroundColor3 = Theme.TextMuted
 		list.ScrollBarImageColor3 = Theme.Scrollbar

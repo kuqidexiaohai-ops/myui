@@ -1,7 +1,7 @@
 # MyUI 交接文档（HANDOFF）
 
 > 给接手的人/模型看：读完这份就能继续开发，不需要翻历史对话。
-> 最后更新：v0.24.0 / commit（待推送）
+> 最后更新：v0.24.0 / commit `dd06440`
 
 ---
 
@@ -28,7 +28,7 @@
 固定链接（排查用）：
 
 ```
-https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@863180e5e41fd299bba993e3dc969e9c23a8f34d/dist/MyUI.luau
+https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@dd064401175b26d2eb038aeced5332f8aed22537/dist/MyUI.luau
 ```
 
 日常加载（走 loader，自动找最新 commit）：

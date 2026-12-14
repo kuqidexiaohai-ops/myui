@@ -887,6 +887,44 @@ check("主题文件：创建 / 加载 / 默认 / 删除", function()
 	Library:SetTheme("Dark")
 end)
 
+check("执行器返回完整 Windows 路径时也能认出主题/配置", function()
+	local themeLibrary = Library.ThemeLibrary
+	local configs = Library.SaveManager
+
+	Library:ApplyBaseColor(Color3.fromRGB(10, 120, 200))
+	assert(themeLibrary:Save("PathTest"), "主题保存失败")
+
+	-- 模拟 Potassium 的 listfiles 返回完整路径（反斜杠）
+	themeLibrary.ListFiles = function()
+		return { [[C:\Users\someone\workspace\MyUI\themes\PathTest.luau]] }
+	end
+	local themes = themeLibrary:List()
+	assert(#themes == 1 and themes[1] == "PathTest", "List 没取对文件名: " .. tostring(themes[1]))
+	assert(themeLibrary:Exists("PathTest"), "Exists 认不出主题")
+	assert(themeLibrary:Load("PathTest"), "Load 失败")
+	themeLibrary.ListFiles = nil
+	assert(themeLibrary:Delete("PathTest"), "删除失败")
+
+	-- 名字里带路径/扩展名时要被清掉
+	assert(themeLibrary:Save([[C:\somewhere\CleanName.luau]]), "带路径的名字保存失败")
+	assert(themeLibrary:Exists("CleanName"), "名字没被清洗")
+	assert(themeLibrary:Delete("CleanName"), "清理失败")
+
+	-- 配置同理
+	configs:SetFolder("MyUI/configs")
+	assert(configs:Save([[C:\somewhere\WinCfg.luau]]), "配置保存失败")
+	assert(configs:Exists("WinCfg"), "配置 Exists 失败")
+	configs.ListFiles = function()
+		return { [[C:\Users\someone\workspace\MyUI\configs\WinCfg.luau]] }
+	end
+	local configNames = configs:List()
+	assert(#configNames == 1 and configNames[1] == "WinCfg", "配置 List 不对: " .. tostring(configNames[1]))
+	configs.ListFiles = nil
+	assert(configs:Delete("WinCfg"), "配置删除失败")
+
+	Library:SetTheme("Dark")
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

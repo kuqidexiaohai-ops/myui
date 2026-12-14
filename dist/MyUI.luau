@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.24.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-14 23:34 UTC
+    MyUI v0.25.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-14 23:42 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -311,6 +311,29 @@ local Serializer = __require(22)
 local SaveManager = {}
 SaveManager.__index = SaveManager
 
+-- listfiles 可能返回相对路径或完整路径（Windows 反斜杠），统一取文件名
+local function basename(path)
+	local name = tostring(path)
+	for index = #name, 1, -1 do
+		local char = string.sub(name, index, index)
+		if char == "/" or char == "\\" then
+			return string.sub(name, index + 1)
+		end
+	end
+	return name
+end
+
+-- 名字清洗：去首尾空白、去路径前缀、去扩展名
+local function cleanName(name)
+	name = tostring(name or "")
+	name = string.match(name, "^%s*(.-)%s*$") or name
+	name = basename(name)
+	if #name > 5 and string.sub(name, -5) == ".luau" then
+		name = string.sub(name, 1, #name - 5)
+	end
+	return name
+end
+
 local FS_NAMES = {
 	{ field = "WriteFile", global = "writefile" },
 	{ field = "ReadFile", global = "readfile" },
@@ -374,7 +397,7 @@ function SaveManager:Ignore(name)
 end
 
 function SaveManager:GetPath(name)
-	return self.Folder .. "/" .. name .. self.Extension
+	return self.Folder .. "/" .. cleanName(name) .. self.Extension
 end
 
 -- 反馈：优先弹 Toast，失败或没有 UI 时退回 print
@@ -395,23 +418,17 @@ end
 
 function SaveManager:EnsureFolder()
 	self:_resolve()
-	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
+	if type(self.MakeFolder) ~= "function" then
 		return
 	end
-	local path = ""
-	for _, part in ipairs(string.split(self.Folder, "/")) do
-		if part ~= "" then
-			path = (path == "") and part or (path .. "/" .. part)
-			local exists = false
-			if type(self.IsFolder) == "function" then
-				local ok, result = pcall(self.IsFolder, path)
-				exists = ok and result == true
-			end
-			if not exists then
-				pcall(self.MakeFolder, path)
-			end
+	-- 只建目标目录本身，避免某些执行器上多套一层目录
+	if type(self.IsFolder) == "function" then
+		local ok, exists = pcall(self.IsFolder, self.Folder)
+		if ok and exists == true then
+			return
 		end
 	end
+	pcall(self.MakeFolder, self.Folder)
 end
 
 function SaveManager:_captureUI()
@@ -438,7 +455,8 @@ function SaveManager:Save(name)
 	if not self.HasFilesystem then
 		return false, "执行器没有 writefile，无法保存"
 	end
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false, "配置名不能为空"
 	end
 
@@ -474,7 +492,8 @@ function SaveManager:Load(name)
 	if not self.HasFilesystem then
 		return false, "执行器没有 readfile，无法读取"
 	end
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false, "配置名不能为空"
 	end
 
@@ -528,14 +547,24 @@ function SaveManager:List()
 		return out
 	end
 
+	local seen = {}
 	for _, entry in ipairs(files) do
-		local name = tostring(entry)
-		local slash = string.find(name, "/", 1, true)
-		if slash then
-			name = string.sub(name, slash + 1)
+		local name = basename(entry)
+
+		local skip = false
+		if type(self.IsFolder) == "function" then
+			local folderOk, isFolder = pcall(self.IsFolder, tostring(entry))
+			if folderOk and isFolder == true then
+				skip = true
+			end
 		end
-		if #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
-			out[#out + 1] = string.sub(name, 1, #name - self.ExtensionLength)
+
+		if not skip and #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
+			local configName = string.sub(name, 1, #name - self.ExtensionLength)
+			if configName ~= "" and configName ~= "_autoload" and not seen[configName] then
+				seen[configName] = true
+				out[#out + 1] = configName
+			end
 		end
 	end
 
@@ -545,14 +574,29 @@ end
 
 function SaveManager:Exists(name)
 	self:_resolve()
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false
 	end
-	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
-		return false
+
+	local path = self:GetPath(name)
+
+	if type(self.IsFile) == "function" then
+		local ok, exists = pcall(self.IsFile, path)
+		if ok and exists == true then
+			return true
+		end
 	end
-	local ok, exists = pcall(self.IsFile, self:GetPath(name))
-	return ok and exists == true
+
+	-- 有些执行器 isfile 对相对路径不可靠，退回"能否读到"
+	if type(self.ReadFile) == "function" then
+		local ok, content = pcall(self.ReadFile, path)
+		if ok and type(content) == "string" then
+			return true
+		end
+	end
+
+	return false
 end
 
 function SaveManager:ClearAutoload()
@@ -617,7 +661,13 @@ function SaveManager:BuildSection(tab)
 		end
 		local diag = self:Diagnose()
 		if diag.ready then
-			status:SetText("存储位置: " .. tostring(diag.folder))
+			local count = #self:List()
+			local autoload = self:GetAutoload()
+			status:SetText(
+				"存储位置: " .. tostring(diag.folder)
+				.. "   配置数: " .. tostring(count)
+				.. "   自动加载: " .. (autoload and tostring(autoload) or "未设置")
+			)
 		else
 			status:SetText("⚠ 执行器缺少文件函数: " .. table.concat(diag.missing, ", ") .. " —— 配置无法保存")
 		end
@@ -736,8 +786,13 @@ function SaveManager:BuildSection(tab)
 		Text = "设为自动加载",
 		Callback = function()
 			local name = currentName()
+			if not self:Exists(name) then
+				self:Feedback(false, "配置不存在: " .. tostring(name))
+				return
+			end
 			self:SetAutoload(name)
 			self:Feedback(true, "下次启动自动加载: " .. tostring(name))
+			refreshStatus()
 		end,
 	}
 
@@ -746,6 +801,7 @@ function SaveManager:BuildSection(tab)
 		Callback = function()
 			self:ClearAutoload()
 			self:Feedback(true, "已取消自动加载")
+			refreshStatus()
 		end,
 	}
 
@@ -1009,6 +1065,30 @@ local Serializer = __require(22)
 local ThemeLibrary = {}
 ThemeLibrary.__index = ThemeLibrary
 
+-- 执行器的 listfiles 可能返回 "MyUI/themes/x.luau"、也可能返回完整
+-- "C:\...\workspace\MyUI\themes\x.luau"，所以两种分隔符都要处理。
+local function basename(path)
+	local name = tostring(path)
+	for index = #name, 1, -1 do
+		local char = string.sub(name, index, index)
+		if char == "/" or char == "\\" then
+			return string.sub(name, index + 1)
+		end
+	end
+	return name
+end
+
+-- 名字清洗：去首尾空白、去路径前缀、去扩展名
+local function cleanName(name)
+	name = tostring(name or "")
+	name = string.match(name, "^%s*(.-)%s*$") or name
+	name = basename(name)
+	if #name > 5 and string.sub(name, -5) == ".luau" then
+		name = string.sub(name, 1, #name - 5)
+	end
+	return name
+end
+
 local FS_NAMES = {
 	{ field = "WriteFile", global = "writefile" },
 	{ field = "ReadFile", global = "readfile" },
@@ -1071,28 +1151,23 @@ function ThemeLibrary:SetFolder(folder)
 end
 
 function ThemeLibrary:GetPath(name)
-	return self.Folder .. "/" .. tostring(name) .. self.Extension
+	return self.Folder .. "/" .. cleanName(name) .. self.Extension
 end
 
 function ThemeLibrary:EnsureFolder()
 	self:_resolve()
-	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
+	if type(self.MakeFolder) ~= "function" then
 		return
 	end
-	local path = ""
-	for _, part in ipairs(string.split(self.Folder, "/")) do
-		if part ~= "" then
-			path = (path == "") and part or (path .. "/" .. part)
-			local exists = false
-			if type(self.IsFolder) == "function" then
-				local ok, result = pcall(self.IsFolder, path)
-				exists = ok and result == true
-			end
-			if not exists then
-				pcall(self.MakeFolder, path)
-			end
+	-- 只建目标目录本身（很多执行器的 makefolder 支持多级）；逐段建在
+	-- 某些执行器上会多套一层目录（themes/MyUI/themes），所以不再循环
+	if type(self.IsFolder) == "function" then
+		local ok, exists = pcall(self.IsFolder, self.Folder)
+		if ok and exists == true then
+			return
 		end
 	end
+	pcall(self.MakeFolder, self.Folder)
 end
 
 function ThemeLibrary:List()
@@ -1107,14 +1182,25 @@ function ThemeLibrary:List()
 		return out
 	end
 
+	local seen = {}
 	for _, entry in ipairs(files) do
-		local name = tostring(entry)
-		local slash = string.find(name, "/", 1, true)
-		if slash then
-			name = string.sub(name, slash + 1)
+		local name = basename(entry)
+
+		-- 跳过子目录（例如 themes/MyUI）
+		local skip = false
+		if type(self.IsFolder) == "function" then
+			local folderOk, isFolder = pcall(self.IsFolder, tostring(entry))
+			if folderOk and isFolder == true then
+				skip = true
+			end
 		end
-		if #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
-			out[#out + 1] = string.sub(name, 1, #name - self.ExtensionLength)
+
+		if not skip and #name > self.ExtensionLength and string.sub(name, -self.ExtensionLength) == self.Extension then
+			local themeName = string.sub(name, 1, #name - self.ExtensionLength)
+			if themeName ~= "" and themeName ~= "_default" and not seen[themeName] then
+				seen[themeName] = true
+				out[#out + 1] = themeName
+			end
 		end
 	end
 
@@ -1124,14 +1210,29 @@ end
 
 function ThemeLibrary:Exists(name)
 	self:_resolve()
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false
 	end
-	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
-		return false
+
+	local path = self:GetPath(name)
+
+	if type(self.IsFile) == "function" then
+		local ok, exists = pcall(self.IsFile, path)
+		if ok and exists == true then
+			return true
+		end
 	end
-	local ok, exists = pcall(self.IsFile, self:GetPath(name))
-	return ok and exists == true
+
+	-- 有些执行器的 isfile 对相对路径不可靠，退回"能否读到"判断
+	if type(self.ReadFile) == "function" then
+		local ok, content = pcall(self.ReadFile, path)
+		if ok and type(content) == "string" then
+			return true
+		end
+	end
+
+	return false
 end
 
 -- 把当前调色板存成主题文件
@@ -1140,7 +1241,8 @@ function ThemeLibrary:Save(name)
 	if not self.HasFilesystem then
 		return false, "执行器缺少 writefile / readfile，无法保存主题"
 	end
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false, "主题名不能为空"
 	end
 
@@ -1173,7 +1275,8 @@ function ThemeLibrary:Load(name)
 	if not self.HasFilesystem then
 		return false, "执行器缺少 readfile，无法读取主题"
 	end
-	if type(name) ~= "string" or name == "" then
+	name = cleanName(name)
+	if name == "" then
 		return false, "主题名不能为空"
 	end
 
@@ -1200,6 +1303,10 @@ function ThemeLibrary:Delete(name)
 	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
 		return false, "执行器没有 delfile，无法删除主题"
 	end
+	name = cleanName(name)
+	if name == "" then
+		return false, "主题名不能为空"
+	end
 	if not self:Exists(name) then
 		return false, "主题不存在: " .. tostring(name)
 	end
@@ -1215,8 +1322,9 @@ function ThemeLibrary:SetDefault(name)
 	if not self.HasFilesystem then
 		return false, "执行器缺少 writefile，无法设默认主题"
 	end
+	name = cleanName(name)
 	self:EnsureFolder()
-	local ok = pcall(self.WriteFile, self.Folder .. "/_default.txt", tostring(name or ""))
+	local ok = pcall(self.WriteFile, self.Folder .. "/_default.txt", name)
 	return ok
 end
 
@@ -2098,7 +2206,7 @@ return function(window)
 
 	local box = Creator.New("TextBox", {
 		Name = "SearchBox",
-		Size = UDim2.new(1, -34, 0, 26),
+		Size = UDim2.new(1, -58, 0, 26),
 		Position = UDim2.fromOffset(8, 6),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
@@ -2129,19 +2237,21 @@ return function(window)
 
 	local closeButton = Creator.New("TextButton", {
 		Name = "CloseSearch",
-		Text = "×",
+		Text = "关闭",
 		FontFace = Creator.Font(),
-		TextSize = 14,
+		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.TextMuted,
-		BackgroundTransparency = 1,
+		BackgroundColor3 = Theme.AccentDim,
+		BackgroundTransparency = Theme.AccentDimTransparency,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(22, 26),
+		Size = UDim2.fromOffset(40, 26),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -8, 0, 6),
 		ZIndex = 32,
 		Parent = inputBar,
 	})
+	Creator.Corner(closeButton, Tokens.Radius)
 
 	local list = Creator.New("ScrollingFrame", {
 		Name = "Results",
@@ -2334,6 +2444,14 @@ return function(window)
 		search:Close()
 	end)
 
+	window._reg:Connect(closeButton.MouseEnter, function()
+		closeButton.TextColor3 = Theme.Text
+	end)
+
+	window._reg:Connect(closeButton.MouseLeave, function()
+		closeButton.TextColor3 = Theme.TextMuted
+	end)
+
 	window._reg:Connect(box:GetPropertyChangedSignal("Text"), function()
 		if not opened then
 			return
@@ -2361,6 +2479,8 @@ return function(window)
 		box.PlaceholderColor3 = Theme.TextMuted
 		boxStroke.Color = Theme.Border
 		closeButton.TextColor3 = Theme.TextMuted
+		closeButton.BackgroundColor3 = Theme.AccentDim
+		closeButton.BackgroundTransparency = Theme.AccentDimTransparency
 		glassStroke.Color = Theme.TextMuted
 		handle.BackgroundColor3 = Theme.TextMuted
 		list.ScrollBarImageColor3 = Theme.Scrollbar
@@ -9546,7 +9666,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.24.0"
+return "0.25.0"
 end
 
 return __require(1)

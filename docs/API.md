@@ -587,3 +587,13 @@ Library.SaveManager:ClearAutoload()    -- 重置自动加载
 - 拖动 SV / 色相 / Alpha 时，即使指针移出面板也不会把事件漏给下面（`updateFromInput` 只认面板范围）。
 - 把 SV 拖到右下角（纯黑）不会跳回左下角：拖动时保留本地 H/S/V，只有**外部**改色
   （SetValue / 读档 / 别的控件）才会从颜色反推 HSV。
+
+
+### 文件路径兼容
+
+主题/配置的 `listfiles` 兼容两种返回格式：
+- 相对路径 `MyUI/themes/Neon.luau`
+- Windows 完整路径 `C:\...\workspace\MyUI\themes\Neon.luau`（反斜杠）
+
+`Save("C:\x\Neon.luau")` 这类名字会被自动清洗成 `Neon`。
+目录只用 `makefolder(目标目录)` 一次，不再逐段创建（避免多套一层目录）。

@@ -324,8 +324,12 @@ Extra:Histogram {
 	Height = 70,
 }
 
--- ===== Tab 7：Settings（存档）=====
+-- ===== Tab 7：Settings（配置 + 设置）=====
 local Settings = Window:Tab { Name = "Settings" }
+
+-- 配置系统放最上面，进页面就能看到
+Library.SaveManager:SetFolder("MyUI/configs")
+Library.SaveManager:BuildSection(Settings)
 
 local Appearance = Settings:Section("Appearance")
 
@@ -391,9 +395,6 @@ Interface:Button {
 		Library:SetUIVisible(false)
 	end,
 }
-
-Library.SaveManager:SetFolder("MyUI/configs")
-Library.SaveManager:BuildSection(Settings)
 
 local loaded, loadError = Library.SaveManager:LoadAutoload()
 if loaded then
