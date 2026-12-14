@@ -86,6 +86,8 @@ return function(card, config)
 	local dragMode = nil -- "sv" | "hue" | "alpha"
 
 	local hue, saturation, value = 0, 1, 1
+	-- 最近一次由本控件写进 State 的颜色（用来区分"外部改色"和"自己拖出来的颜色"）
+	local lastEmittedColor = nil
 
 	local picker = { Type = "Colorpicker", Opened = false }
 
@@ -116,11 +118,21 @@ return function(card, config)
 		local color = getColor()
 		local alpha = getAlpha()
 
-		local h, s, v = colorToHSV(color)
-		if s > 0.001 then
-			hue = h
+		-- 只有颜色来自外部（SetValue / 读档 / 别的代码）时才从颜色反推 HSV。
+		-- 自己拖出来的颜色保留本地 H/S/V：否则拖到 v=0（纯黑）时，
+		-- 黑色反推回来 S=0，光标会从右下角突然跳到左下角。
+		if lastEmittedColor == nil
+			or color.R ~= lastEmittedColor.R
+			or color.G ~= lastEmittedColor.G
+			or color.B ~= lastEmittedColor.B
+		then
+			local h, s, v = colorToHSV(color)
+			if s > 0.001 then
+				hue = h
+			end
+			saturation, value = s, v
 		end
-		saturation, value = s, v
+		lastEmittedColor = color
 
 		-- 触发器：透明度直接画出来（能看见底下的行）
 		trigger.BackgroundColor3 = color
@@ -151,7 +163,11 @@ return function(card, config)
 		end
 		local s = clamp01((position.X - absolute.X) / size.X)
 		local v = 1 - clamp01((position.Y - absolute.Y) / size.Y)
-		state:Set(key, Color3.fromHSV(hue, s, v))
+		-- 本地先记下来，再写 State：Setter 里的 repaint 就不会用 HSV 反推把 S 抹掉
+		saturation, value = s, v
+		local color = Color3.fromHSV(hue, s, v)
+		lastEmittedColor = color
+		state:Set(key, color)
 	end
 
 	local function updateHue(position)
@@ -171,7 +187,10 @@ return function(card, config)
 		if v < 0.02 then
 			v = 0.6
 		end
-		state:Set(key, Color3.fromHSV(h, s, v))
+		hue, saturation, value = h, s, v
+		local color = Color3.fromHSV(h, s, v)
+		lastEmittedColor = color
+		state:Set(key, color)
 	end
 
 	local function updateAlpha(position)

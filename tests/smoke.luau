@@ -752,10 +752,11 @@ check("可折叠分组", function()
 	window:Destroy()
 end)
 
-check("白色主题自动切浅色", function()
+check("浅色模式：亮色主题色推导白底", function()
 	local window = Library:Window { Title = "LightTheme", Size = UDim2.fromOffset(520, 400) }
 
-	Library:ApplyBaseColor(Color3.fromRGB(245, 245, 245))
+	-- 显式传 "Light"：亮色主题色 → 白底深字（模式优先于亮度自动判断）
+	Library:ApplyBaseColor(Color3.fromRGB(245, 245, 245), "Light")
 	assert(Library.Theme.Bg.R > 0.8, "浅色主题背景下不对: " .. tostring(Library.Theme.Bg.R))
 	assert(Library.Theme.Text.R < 0.3, "浅色主题文字应该是深色")
 
@@ -802,6 +803,44 @@ check("主题全不透明（所有 *Transparency 归零）", function()
 	assert(Library.Theme.TabHover ~= nil, "缺少实色悬停色 TabHover")
 
 	Library:SetTheme("Dark")
+end)
+
+check("浅色模式：任意主题色都保持白底", function()
+	Library:SetTheme("Light")
+	assert(Library.ThemeManager.Mode() == "Light", "Light 模式没识别出来")
+
+	-- 很暗的主题色：浅色模式不能被翻成黑底
+	Library:ApplyBaseColor(Color3.fromRGB(20, 20, 20))
+	assert(
+		Library.Theme.Bg.R > 0.9 and Library.Theme.Bg.G > 0.9 and Library.Theme.Bg.B > 0.9,
+		"浅色模式被暗色主题色翻成黑底了"
+	)
+
+	Library:ApplyBaseColor(Color3.fromRGB(200, 30, 30), "Light")
+	assert(Library.Theme.Bg.R > 0.9, "显式 Light 模式仍是黑底")
+
+	-- 反过来：深色模式不能被亮色主题色翻成白底
+	Library:SetTheme("Dark")
+	assert(Library.ThemeManager.Mode() == "Dark", "Dark 模式没识别出来")
+	Library:ApplyBaseColor(Color3.fromRGB(240, 240, 240), "Dark")
+	assert(Library.Theme.Bg.R < 0.3, "深色模式被亮色主题色翻成白底")
+
+	-- 不传 mode：跟随当前模式
+	Library:SetTheme("Light")
+	Library:ApplyBaseColor(Color3.fromRGB(30, 30, 30))
+	assert(Library.Theme.Bg.R > 0.9, "不传 mode 时没有跟随当前浅色模式")
+
+	Library:SetTheme("Dark")
+end)
+
+check("文件函数探测（Diagnose）", function()
+	local diag = Library.ThemeLibrary:Diagnose()
+	assert(type(diag) == "table", "Diagnose 没返回表")
+	assert(type(diag.missing) == "table", "missing 不是表")
+	assert(diag.ready == true, "mock 环境应该有文件函数，缺: " .. table.concat(diag.missing, ","))
+
+	Library.SaveManager:_resolve()
+	assert(Library.SaveManager.HasFilesystem == true, "SaveManager 文件系统探测失败")
 end)
 
 check("主题：缺键补齐 + 自定义主题透明度归零", function()
@@ -1000,6 +1039,87 @@ check("SmallButton / ImageButton / Histogram", function()
 	}
 	assert(histogram ~= nil, "Histogram 没建出来")
 	histogram:SetValues({ 1, 2, 3 })
+end)
+
+local function walk(instance, out)
+	out = out or {}
+	for _, child in ipairs(instance:GetChildren()) do
+		out[#out + 1] = child
+		walk(child, out)
+	end
+	return out
+end
+
+local function findButtonByText(root, text)
+	for _, obj in ipairs(walk(root)) do
+		if obj.ClassName == "TextButton" and obj.Text == text then
+			return obj
+		end
+	end
+	return nil
+end
+
+check("取色器：拖到右下角不跳回左下角", function()
+	local window = Library:Window { Title = "PickerDrag", Size = UDim2.fromOffset(520, 400) }
+	local tab = window:Tab { Name = "P" }
+	local sec = tab:Section("S")
+	local picker = sec:Colorpicker { Name = "v24.color", Text = "Color", Default = Color3.fromHSV(0.6, 1, 1) }
+	picker:Open()
+
+	local sv, cursor
+	for _, obj in ipairs(walk(window.Gui)) do
+		if obj.Name == "SV" then
+			sv = obj
+		end
+		if obj.Name == "Cursor" then
+			cursor = obj
+		end
+	end
+	assert(sv ~= nil and cursor ~= nil, "没找到 SV / 光标")
+
+	local abs, size = sv.AbsolutePosition, sv.AbsoluteSize
+	sv.InputBegan:Fire({
+		UserInputType = Enum.UserInputType.MouseButton1,
+		Position = Vector2.new(abs.X + size.X, abs.Y + size.Y),
+	})
+
+	local position = cursor.Position
+	assert(
+		position.X.Scale > 0.99 and position.Y.Scale > 0.99,
+		"拖到右下角光标跳走了: " .. tostring(position.X.Scale) .. "," .. tostring(position.Y.Scale)
+	)
+	local color = picker:GetValue()
+	assert(color.R < 0.01 and color.G < 0.01 and color.B < 0.01, "右下角不是纯黑")
+
+	picker:Close()
+	window:Destroy()
+end)
+
+check("主题页六个操作按钮可点", function()
+	Library:SetTheme("Dark")
+	local window = Library:Window { Title = "ThemeUI", Size = UDim2.fromOffset(520, 400) }
+	local tab = window:Tab { Name = "Theme" }
+	Library.ThemeEditor:Build(tab)
+
+	local function click(text)
+		local button = findButtonByText(window.Gui, text)
+		assert(button ~= nil, "找不到按钮: " .. text)
+		button.MouseButton1Click:Fire()
+	end
+
+	click("创建主题")
+	assert(Library.ThemeLibrary:Exists("MyTheme"), "创建主题没有写文件")
+	click("覆盖主题")
+	click("加载主题")
+	click("设为默认主题")
+	assert(Library.ThemeLibrary:GetDefault() == "MyTheme", "设为默认主题没记下")
+	click("重置默认主题")
+	assert(Library.ThemeLibrary:GetDefault() == nil, "重置默认主题没清掉")
+	click("删除主题")
+	assert(not Library.ThemeLibrary:Exists("MyTheme"), "删除主题没有删掉")
+
+	window:Destroy()
+	Library:SetTheme("Dark")
 end)
 
 check("整个过程没有静默的内部错误", function()

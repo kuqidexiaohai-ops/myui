@@ -1,7 +1,7 @@
 # MyUI 交接文档（HANDOFF）
 
 > 给接手的人/模型看：读完这份就能继续开发，不需要翻历史对话。
-> 最后更新：v0.21.0 / commit `b159b15`
+> 最后更新：v0.24.0 / commit（待推送）
 
 ---
 
@@ -18,17 +18,17 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | **0.23.0**（`src/Version.luau` 是唯一版本号来源） |
+| 版本 | **0.24.0**（`src/Version.luau` 是唯一版本号来源） |
 | 仓库 | `https://github.com/kuqidexiaohai-ops/myui`，分支 `main` |
 | 目录 | `D:\Example ui\MyUI` |
-| 产物 | `dist/MyUI.luau`，**227.7 KB**，50 个模块打包成单文件 |
-| 测试 | `tests/run_smoke.py` + `tests/smoke.luau`，**70 项**冒烟测试，全过 |
+| 产物 | `dist/MyUI.luau`，**235.1 KB**，50 个模块打包成单文件 |
+| 测试 | `tests/run_smoke.py` + `tests/smoke.luau`，**74 项**冒烟测试，全过 |
 | 依赖 | 无（纯 Roblox API + 执行器函数） |
 
 固定链接（排查用）：
 
 ```
-https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@b159b15ba972c9eab7f724b5a6483ffe87cd7cfa/dist/MyUI.luau
+https://cdn.jsdelivr.net/gh/kuqidexiaohai-ops/myui@863180e5e41fd299bba993e3dc969e9c23a8f34d/dist/MyUI.luau
 ```
 
 日常加载（走 loader，自动找最新 commit）：
@@ -172,6 +172,9 @@ python build\copy_to_workspace.py                        # 4. 可选：同步到
 - v0.22 加了主题文件与配置的六个操作（`ThemeLibrary` / `SaveManager`）。
 - **v0.23 修：取色器"打不开 / 一开就关"**——遮罩不再和面板平级，而是**把面板做成遮罩的子节点**（层级保证面板在上），遮罩点击关闭加了 0.18s 的"刚打开"保护，`Close()` 改成无条件收起（不会留下挡住整窗的透明遮罩）。
 - **v0.23 修：主题全不透明**——`ThemeManager.Normalize` 会把任何来源（内置 / 基色推导 / 自定义 / 老主题文件）的 `*Transparency` 一律归零，并用 Dark 补齐缺失键；悬停/按下改成实色 `ButtonHover` / `RowHover` / `RowPress` / `TabHover`，不再靠透明度。
+- **v0.24 修：Light 模式被暗色主题色翻成黑底**——`ThemeFactory.Build(color, mode)` 增加 mode 参数，**模式优先于亮度自动判断**；`Library:ApplyBaseColor(color, mode)` 省略 mode 时跟随 `ThemeManager.Mode()`。主题编辑器切换模式时用当前主题色重新推导，换模式不丢颜色。
+- **v0.24 修：主题文件六个操作**——`Env.Global` 改为 `getgenv()` → `_G` → `getfenv(0/1)` 并支持常见函数别名；`ThemeLibrary` / `SaveManager` 每次操作前懒探测文件函数（不再在 new 时定格），新增 `:Diagnose()`，UI 顶部直接显示存储位置或缺哪个函数。「已有主题/已有配置」下拉只负责把名字填进输入框，**六个按钮一律以输入框的名字为准**（修掉"输入新名字却操作了旧列表项"）；主题名输入框不再需要先回车/失焦。
+- **v0.24 修：取色器 SV 光标从右下角跳左下角**——拖动时保留本地 H/S/V，只有外部改色才从颜色反推；原来拖到 v=0（纯黑）时黑色反推 S=0，光标会跳到左边。
 - 没有：手柄导航、无障碍、本地化、多语言
 - 没有：Plot 的坐标轴/网格、Tree 的多选、Table 的排序
 - 可考虑：配置导入/导出字符串、主题分享、窗口透明度、控件级 Tooltip（用户明确不要，别再提）

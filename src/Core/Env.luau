@@ -10,20 +10,78 @@ local Players = game:GetService("Players")
 local Env = {}
 
 -- 按名字从执行器全局环境取函数
-function Env.Global(name)
+-- 顺序：getgenv()（执行器标准）→ _G → getfenv(0)/getfenv(1)
+-- 很多执行器的 writefile/readfile/listfiles 只在 getgenv() 里，_G 是 Roblox 的共享表，取不到。
+local ALIASES = {
+	writefile = { "writefile", "write_file" },
+	readfile = { "readfile", "read_file" },
+	isfile = { "isfile", "file_exists", "is_file" },
+	isfolder = { "isfolder", "folder_exists", "is_folder" },
+	makefolder = { "makefolder", "make_folder", "create_folder" },
+	listfiles = { "listfiles", "list_files" },
+	delfile = { "delfile", "deletefile", "delete_file" },
+}
+
+local function lookupIn(env, name)
+	if env == nil or (type(env) ~= "table" and type(env) ~= "userdata") then
+		return nil
+	end
 	local ok, value = pcall(function()
-		return _G[name]
+		return env[name]
 	end)
-	if ok and value ~= nil then
+	if ok then
 		return value
 	end
-	local ok2, value2 = pcall(function()
-		return getfenv(0)[name]
-	end)
-	if ok2 then
-		return value2
-	end
 	return nil
+end
+
+function Env.Global(name)
+	local names = ALIASES[name] or { name }
+	local value
+
+	if type(getgenv) == "function" then
+		local ok, env = pcall(getgenv)
+		if ok then
+			for _, candidate in ipairs(names) do
+				value = lookupIn(env, candidate)
+				if value ~= nil then
+					break
+				end
+			end
+		end
+	end
+
+	if value == nil then
+		for _, candidate in ipairs(names) do
+			local ok, v = pcall(function()
+				return _G[candidate]
+			end)
+			if ok and v ~= nil then
+				value = v
+				break
+			end
+		end
+	end
+
+	if value == nil and type(getfenv) == "function" then
+		for level = 0, 1 do
+			local ok, env = pcall(getfenv, level)
+			if ok and env ~= nil then
+				for _, candidate in ipairs(names) do
+					local v = lookupIn(env, candidate)
+					if v ~= nil then
+						value = v
+						break
+					end
+				end
+				if value ~= nil then
+					break
+				end
+			end
+		end
+	end
+
+	return value
 end
 
 -- UI 容器：gethui 优先，否则 PlayerGui

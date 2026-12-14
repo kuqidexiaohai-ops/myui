@@ -244,7 +244,20 @@ end
 instanceMeta.__newindex = function(self, key, value)
 	rawget(self, "_props")[key] = value
 	if key == "Parent" then
+		-- 维护父子树（GetChildren / 按 Text 找按钮这类测试需要）
+		local old = rawget(self, "_parent")
+		if old and rawget(old, "_children") then
+			local list = rawget(old, "_children")
+			for index = #list, 1, -1 do
+				if list[index] == self then
+					table.remove(list, index)
+				end
+			end
+		end
 		rawset(self, "_parent", value)
+		if value and rawget(value, "_children") then
+			table.insert(rawget(value, "_children"), self)
+		end
 	end
 end
 

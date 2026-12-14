@@ -2,9 +2,13 @@
 --[[
     ThemeFactory · 一个颜色 → 一整套配色（全不透明）
 
+    模式（mode）：
+      "Dark"   深色底（黑色系 + 主题色）
+      "Light"  浅色底（白色系 + 主题色）
+      nil      按颜色亮度自动判断（兼容旧调用）
+
     选一个「主题色」，自动推导：
-      · 深色底（选的颜色偏暗时）
-      · 浅色底（选的颜色偏亮时，自动白色模式）
+      · 深色底、浅色底
       · 强调色、标题栏、Tab、边框、分隔线
     所有颜色都是实色（*Transparency = 0），半透明效果用"预先混色"实现，
     这样拖动/移动窗口时不会透出后面的内容。
@@ -24,7 +28,7 @@ local function mix(a, b, t)
 	)
 end
 
-function ThemeFactory.Build(baseColor)
+function ThemeFactory.Build(baseColor, mode)
 	local h, s, v = baseColor:ToHSV()
 
 	-- 接近灰白的颜色没有有意义的色相，默认用蓝色，避免变成"红色系白主题"
@@ -33,7 +37,18 @@ function ThemeFactory.Build(baseColor)
 
 	local r, g, b = baseColor.R, baseColor.G, baseColor.B
 	local luminance = 0.299 * r + 0.587 * g + 0.114 * b
-	local light = luminance > 0.62
+
+	-- 关键：传了 mode 就以 mode 为准。
+	-- 玩家选的是"浅色模式"，那主题色再怎么暗，也应该是"白底 + 这个颜色"，
+	-- 而不是被亮度判断翻成黑底。
+	local light
+	if mode == "Light" then
+		light = true
+	elseif mode == "Dark" then
+		light = false
+	else
+		light = luminance > 0.62
+	end
 
 	local function shade(value, saturationScale)
 		return Color3.fromHSV(hue, clamp(saturation * (saturationScale or 0.3), 0, 1), clamp(value, 0, 1))

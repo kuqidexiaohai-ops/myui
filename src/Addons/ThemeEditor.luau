@@ -11,13 +11,10 @@
 ]]
 
 local Theme = require("../Theme")
+local ThemeManager = require("../Core/ThemeManager")
 
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
-
-local function toRGB(color)
-	return math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5)
-end
 
 function ThemeEditor.new(library)
 	return setmetatable({
@@ -25,8 +22,8 @@ function ThemeEditor.new(library)
 	}, ThemeEditor)
 end
 
-function ThemeEditor:SetBaseColor(color)
-	return self.Library:ApplyBaseColor(color)
+function ThemeEditor:SetBaseColor(color, mode)
+	return self.Library:ApplyBaseColor(color, mode)
 end
 
 function ThemeEditor:Reset()
@@ -39,12 +36,13 @@ function ThemeEditor:Build(tab)
 	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
-	-- 模式：Dark = 纯黑底，Light = 纯白底
+	-- 模式：Dark = 黑色系，Light = 白色系。
+	-- Light 模式下主题色再怎么暗，也会保持白底（由 ThemeManager.Mode() 决定），不会被翻成黑底。
 	local picker
 	local mode = section:Dropdown {
 		Text = "模式",
 		Values = { "Dark", "Light" },
-		Default = (library:GetTheme() == "Light") and "Light" or "Dark",
+		Default = ThemeManager.Mode(),
 	}
 
 	picker = section:Colorpicker {
@@ -59,6 +57,8 @@ function ThemeEditor:Build(tab)
 
 	mode:OnChanged(function(name)
 		library:SetTheme(name)
+		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
+		library:ApplyBaseColor(picker:GetValue(), name)
 		picker:SetValue(Theme.Accent)
 	end)
 
@@ -73,14 +73,36 @@ function ThemeEditor:Build(tab)
 	-- ===== 主题文件操作 =====
 	local themeSection = tab:Section("主题文件")
 
+	local status = themeSection:Paragraph { Text = "" }
+	local function refreshStatus()
+		if type(themeLibrary.Diagnose) ~= "function" then
+			status:SetText("主题文件功能不可用（缺少 ThemeLibrary）")
+			return
+		end
+		local diag = themeLibrary:Diagnose()
+		if diag.ready then
+			status:SetText("存储位置: " .. tostring(diag.folder))
+		else
+			status:SetText("⚠ 执行器缺少文件函数: " .. table.concat(diag.missing, ", ") .. " —— 主题无法保存")
+		end
+	end
+
 	local nameInput = themeSection:Input {
 		Text = "主题名",
 		Default = "MyTheme",
+		Placeholder = "MyTheme",
 		MaxLength = 24,
-		Finished = true,
 	}
 
 	local themeList = themeSection:Dropdown { Text = "已有主题", Values = {}, Searchable = true }
+
+	-- 选中列表项 = 把名字填进输入框。之后所有按钮只认输入框，
+	-- 不会再出现"输入了新名字、按钮却操作了列表里旧的那一项"。
+	themeList:OnChanged(function(value)
+		if type(value) == "string" and value ~= "" then
+			nameInput:SetValue(value)
+		end
+	end)
 
 	local function refresh()
 		local names = themeLibrary:List()
@@ -88,10 +110,11 @@ function ThemeEditor:Build(tab)
 		if #names > 0 and themeList:GetValue() == nil then
 			themeList:SetValue(names[1])
 		end
+		refreshStatus()
 	end
 
 	local function targetName()
-		return themeList:GetValue() or nameInput:GetValue()
+		return nameInput:GetValue()
 	end
 
 	local function feedback(ok, message)
@@ -109,10 +132,18 @@ function ThemeEditor:Build(tab)
 	end
 
 	themeSection:Button {
+		Text = "刷新列表",
+		Callback = function()
+			refresh()
+			feedback(true, "已刷新主题列表")
+		end,
+	}
+
+	themeSection:Button {
 		Text = "创建主题",
 		Callback = function()
-			local name = nameInput:GetValue()
-			if name == "" then
+			local name = targetName()
+			if type(name) ~= "string" or name == "" then
 				feedback(false, "主题名不能为空")
 				return
 			end
@@ -122,6 +153,9 @@ function ThemeEditor:Build(tab)
 			end
 			local ok, err = themeLibrary:Save(name)
 			feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
+			if ok then
+				themeList:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -133,6 +167,8 @@ function ThemeEditor:Build(tab)
 			local ok, err = themeLibrary:Load(name)
 			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
 			picker:SetValue(Theme.Accent)
+			mode:SetValue(ThemeManager.Mode())
+			refreshStatus()
 		end,
 	}
 
@@ -142,6 +178,9 @@ function ThemeEditor:Build(tab)
 			local name = targetName()
 			local ok, err = themeLibrary:Save(name)
 			feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			if ok then
+				themeList:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -175,6 +214,7 @@ function ThemeEditor:Build(tab)
 			themeLibrary:ClearDefault()
 			library:SetTheme("Dark")
 			picker:SetValue(Theme.Accent)
+			mode:SetValue("Dark")
 			feedback(true, "已恢复默认（Dark）")
 		end,
 	}

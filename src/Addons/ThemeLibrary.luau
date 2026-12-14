@@ -21,6 +21,16 @@ local Serializer = require("../Core/Serializer")
 local ThemeLibrary = {}
 ThemeLibrary.__index = ThemeLibrary
 
+local FS_NAMES = {
+	{ field = "WriteFile", global = "writefile" },
+	{ field = "ReadFile", global = "readfile" },
+	{ field = "IsFile", global = "isfile" },
+	{ field = "IsFolder", global = "isfolder" },
+	{ field = "MakeFolder", global = "makefolder" },
+	{ field = "ListFiles", global = "listfiles" },
+	{ field = "DeleteFile", global = "delfile" },
+}
+
 function ThemeLibrary.new(library)
 	local self = setmetatable({}, ThemeLibrary)
 
@@ -29,17 +39,40 @@ function ThemeLibrary.new(library)
 	self.Extension = ".luau"
 	self.ExtensionLength = 5
 
-	self.WriteFile = Env.Global("writefile")
-	self.ReadFile = Env.Global("readfile")
-	self.IsFile = Env.Global("isfile")
-	self.IsFolder = Env.Global("isfolder")
-	self.MakeFolder = Env.Global("makefolder")
-	self.ListFiles = Env.Global("listfiles")
-	self.DeleteFile = Env.Global("delfile")
+	for _, entry in ipairs(FS_NAMES) do
+		self[entry.field] = Env.Global(entry.global)
+	end
 
-	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+	self:_resolve()
 
 	return self
+end
+
+-- 文件函数可能晚一步才注入（或第一次探测时执行器还没准备好），
+-- 所以每次操作前都补一次探测，而不是在 new 时永久定格。
+function ThemeLibrary:_resolve()
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			self[entry.field] = Env.Global(entry.global)
+		end
+	end
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+end
+
+-- 给 UI 用的体检：缺哪些文件函数、当前存到哪
+function ThemeLibrary:Diagnose()
+	self:_resolve()
+	local missing = {}
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			missing[#missing + 1] = entry.global
+		end
+	end
+	return {
+		ready = #missing == 0,
+		folder = self.Folder,
+		missing = missing,
+	}
 end
 
 function ThemeLibrary:SetFolder(folder)
@@ -50,10 +83,11 @@ function ThemeLibrary:SetFolder(folder)
 end
 
 function ThemeLibrary:GetPath(name)
-	return self.Folder .. "/" .. name .. self.Extension
+	return self.Folder .. "/" .. tostring(name) .. self.Extension
 end
 
 function ThemeLibrary:EnsureFolder()
+	self:_resolve()
 	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
 		return
 	end
@@ -74,6 +108,7 @@ function ThemeLibrary:EnsureFolder()
 end
 
 function ThemeLibrary:List()
+	self:_resolve()
 	local out = {}
 	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
 		return out
@@ -100,6 +135,10 @@ function ThemeLibrary:List()
 end
 
 function ThemeLibrary:Exists(name)
+	self:_resolve()
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
 	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
 		return false
 	end
@@ -109,8 +148,9 @@ end
 
 -- 把当前调色板存成主题文件
 function ThemeLibrary:Save(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "执行器没有 writefile，无法保存"
+		return false, "执行器缺少 writefile / readfile，无法保存主题"
 	end
 	if type(name) ~= "string" or name == "" then
 		return false, "主题名不能为空"
@@ -141,8 +181,9 @@ function ThemeLibrary:Save(name)
 end
 
 function ThemeLibrary:Load(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "执行器没有 readfile，无法读取"
+		return false, "执行器缺少 readfile，无法读取主题"
 	end
 	if type(name) ~= "string" or name == "" then
 		return false, "主题名不能为空"
@@ -167,8 +208,9 @@ function ThemeLibrary:Load(name)
 end
 
 function ThemeLibrary:Delete(name)
+	self:_resolve()
 	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
-		return false, "执行器没有 delfile，无法删除"
+		return false, "执行器没有 delfile，无法删除主题"
 	end
 	if not self:Exists(name) then
 		return false, "主题不存在: " .. tostring(name)
@@ -181,8 +223,9 @@ function ThemeLibrary:Delete(name)
 end
 
 function ThemeLibrary:SetDefault(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "没有文件系统"
+		return false, "执行器缺少 writefile，无法设默认主题"
 	end
 	self:EnsureFolder()
 	local ok = pcall(self.WriteFile, self.Folder .. "/_default.txt", tostring(name or ""))
@@ -190,6 +233,7 @@ function ThemeLibrary:SetDefault(name)
 end
 
 function ThemeLibrary:GetDefault()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return nil
 	end
@@ -208,6 +252,7 @@ function ThemeLibrary:GetDefault()
 end
 
 function ThemeLibrary:ClearDefault()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end

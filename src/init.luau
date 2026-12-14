@@ -81,14 +81,16 @@ function Library:SetTheme(name)
 end
 
 -- 一个颜色 → 整套配色（主题编辑器用的就是它）
-function Library:ApplyBaseColor(color)
+-- mode: "Dark" | "Light" | nil（不传 = 跟随当前模式）
+-- 浅色模式下选任何主题色，得到的都是"白底 + 该颜色"，不会被翻成黑底。
+function Library:ApplyBaseColor(color, mode)
 	local isColor = typeof(color) == "Color3"
 		or (type(color) == "table" and color.R ~= nil and color.G ~= nil and color.B ~= nil)
 	if not isColor then
 		return false
 	end
 
-	local palette = ThemeFactory.Build(color)
+	local palette = ThemeFactory.Build(color, mode or ThemeManager.Mode())
 	for key, value in pairs(palette) do
 		Theme[key] = value
 	end

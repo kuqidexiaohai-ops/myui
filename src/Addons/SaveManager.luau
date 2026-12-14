@@ -18,6 +18,16 @@ local Serializer = require("../Core/Serializer")
 local SaveManager = {}
 SaveManager.__index = SaveManager
 
+local FS_NAMES = {
+	{ field = "WriteFile", global = "writefile" },
+	{ field = "ReadFile", global = "readfile" },
+	{ field = "IsFile", global = "isfile" },
+	{ field = "IsFolder", global = "isfolder" },
+	{ field = "MakeFolder", global = "makefolder" },
+	{ field = "ListFiles", global = "listfiles" },
+	{ field = "DeleteFile", global = "delfile" },
+}
+
 function SaveManager.new(library)
 	local self = setmetatable({}, SaveManager)
 
@@ -27,17 +37,35 @@ function SaveManager.new(library)
 	self.ExtensionLength = 5
 	self.Ignored = {}
 
-	self.WriteFile = Env.Global("writefile")
-	self.ReadFile = Env.Global("readfile")
-	self.IsFile = Env.Global("isfile")
-	self.IsFolder = Env.Global("isfolder")
-	self.MakeFolder = Env.Global("makefolder")
-	self.ListFiles = Env.Global("listfiles")
-	self.DeleteFile = Env.Global("delfile")
-
-	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+	self:_resolve()
 
 	return self
+end
+
+-- 文件函数可能晚一步才注入，每次操作前都补探测一次
+function SaveManager:_resolve()
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			self[entry.field] = Env.Global(entry.global)
+		end
+	end
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+end
+
+-- 给 UI 用的体检：缺哪些文件函数
+function SaveManager:Diagnose()
+	self:_resolve()
+	local missing = {}
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			missing[#missing + 1] = entry.global
+		end
+	end
+	return {
+		ready = #missing == 0,
+		folder = self.Folder,
+		missing = missing,
+	}
 end
 
 function SaveManager:SetFolder(folder)
@@ -73,6 +101,7 @@ function SaveManager:Feedback(ok, message)
 end
 
 function SaveManager:EnsureFolder()
+	self:_resolve()
 	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
 		return
 	end
@@ -112,6 +141,7 @@ function SaveManager:_applyUI(data)
 end
 
 function SaveManager:Save(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "执行器没有 writefile，无法保存"
 	end
@@ -147,6 +177,7 @@ function SaveManager:Save(name)
 end
 
 function SaveManager:Load(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "执行器没有 readfile，无法读取"
 	end
@@ -181,6 +212,7 @@ function SaveManager:Load(name)
 end
 
 function SaveManager:Delete(name)
+	self:_resolve()
 	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
 		return false, "执行器没有 delfile，无法删除"
 	end
@@ -192,6 +224,7 @@ function SaveManager:Delete(name)
 end
 
 function SaveManager:List()
+	self:_resolve()
 	local out = {}
 	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
 		return out
@@ -218,6 +251,7 @@ function SaveManager:List()
 end
 
 function SaveManager:Exists(name)
+	self:_resolve()
 	if type(name) ~= "string" or name == "" then
 		return false
 	end
@@ -229,6 +263,7 @@ function SaveManager:Exists(name)
 end
 
 function SaveManager:ClearAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end
@@ -237,6 +272,7 @@ function SaveManager:ClearAutoload()
 end
 
 function SaveManager:GetAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return nil
 	end
@@ -249,6 +285,7 @@ function SaveManager:GetAutoload()
 end
 
 function SaveManager:SetAutoload(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end
@@ -258,6 +295,7 @@ function SaveManager:SetAutoload(name)
 end
 
 function SaveManager:LoadAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "没有文件系统"
 	end
@@ -279,6 +317,19 @@ end
 function SaveManager:BuildSection(tab)
 	local section = tab:Section("配置")
 
+	local status = section:Paragraph { Text = "" }
+	local function refreshStatus()
+		if type(self.Diagnose) ~= "function" then
+			return
+		end
+		local diag = self:Diagnose()
+		if diag.ready then
+			status:SetText("存储位置: " .. tostring(diag.folder))
+		else
+			status:SetText("⚠ 执行器缺少文件函数: " .. table.concat(diag.missing, ", ") .. " —— 配置无法保存")
+		end
+	end
+
 	local nameInput = section:Input {
 		Text = "配置名",
 		Default = "default",
@@ -287,21 +338,34 @@ function SaveManager:BuildSection(tab)
 
 	local list = section:Dropdown { Text = "已有配置", Values = {}, Searchable = true }
 
+	-- 选中列表项 = 把名字填进输入框；按钮只认输入框，
+	-- 避免"输入了新名字、按钮却操作了列表里旧的那一项"。
+	list:OnChanged(function(value)
+		if type(value) == "string" and value ~= "" then
+			nameInput:SetValue(value)
+		end
+	end)
+
 	local function refresh()
 		local names = self:List()
 		list:SetValues(names)
 		if #names > 0 and list:GetValue() == nil then
 			list:SetValue(names[1])
 		end
+		refreshStatus()
 	end
 
 	local function currentName()
-		local selected = list:GetValue()
-		if type(selected) == "string" and selected ~= "" then
-			return selected
-		end
 		return nameInput:GetValue()
 	end
+
+	section:Button {
+		Text = "刷新列表",
+		Callback = function()
+			refresh()
+			self:Feedback(true, "已刷新配置列表")
+		end,
+	}
 
 	section:Button {
 		Text = "创建配置",
@@ -317,6 +381,9 @@ function SaveManager:BuildSection(tab)
 			end
 			local ok, err = self:Save(name)
 			self:Feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
+			if ok then
+				list:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -337,6 +404,9 @@ function SaveManager:BuildSection(tab)
 			local name = currentName()
 			local ok, err = self:Save(name)
 			self:Feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			if ok then
+				list:SetValue(name)
+			end
 			refresh()
 		end,
 	}

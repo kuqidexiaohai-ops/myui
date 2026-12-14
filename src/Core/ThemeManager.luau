@@ -84,6 +84,23 @@ function ThemeManager.Current()
 	return ThemeManager.current
 end
 
+-- 当前是浅色还是深色模式。
+-- 内置主题直接按名字；自定义主题按 Bg 的亮度判断（浅底 = Light）。
+function ThemeManager.Mode()
+	local current = ThemeManager.current
+	if current == "Light" then
+		return "Light"
+	elseif current == "Dark" then
+		return "Dark"
+	end
+	local bg = ThemeManager.palette.Bg
+	if bg ~= nil then
+		local luminance = 0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B
+		return luminance > 0.62 and "Light" or "Dark"
+	end
+	return "Dark"
+end
+
 -- 必须先有一份初始调色板，组件 require 时才拿得到颜色
 ThemeManager.Apply("Dark")
 

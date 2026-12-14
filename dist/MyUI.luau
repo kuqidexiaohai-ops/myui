@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.23.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-12 11:55 UTC
+    MyUI v0.24.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-14 23:34 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -107,14 +107,16 @@ function Library:SetTheme(name)
 end
 
 -- 一个颜色 → 整套配色（主题编辑器用的就是它）
-function Library:ApplyBaseColor(color)
+-- mode: "Dark" | "Light" | nil（不传 = 跟随当前模式）
+-- 浅色模式下选任何主题色，得到的都是"白底 + 该颜色"，不会被翻成黑底。
+function Library:ApplyBaseColor(color, mode)
 	local isColor = typeof(color) == "Color3"
 		or (type(color) == "table" and color.R ~= nil and color.G ~= nil and color.B ~= nil)
 	if not isColor then
 		return false
 	end
 
-	local palette = ThemeFactory.Build(color)
+	local palette = ThemeFactory.Build(color, mode or ThemeManager.Mode())
 	for key, value in pairs(palette) do
 		Theme[key] = value
 	end
@@ -309,6 +311,16 @@ local Serializer = __require(22)
 local SaveManager = {}
 SaveManager.__index = SaveManager
 
+local FS_NAMES = {
+	{ field = "WriteFile", global = "writefile" },
+	{ field = "ReadFile", global = "readfile" },
+	{ field = "IsFile", global = "isfile" },
+	{ field = "IsFolder", global = "isfolder" },
+	{ field = "MakeFolder", global = "makefolder" },
+	{ field = "ListFiles", global = "listfiles" },
+	{ field = "DeleteFile", global = "delfile" },
+}
+
 function SaveManager.new(library)
 	local self = setmetatable({}, SaveManager)
 
@@ -318,17 +330,35 @@ function SaveManager.new(library)
 	self.ExtensionLength = 5
 	self.Ignored = {}
 
-	self.WriteFile = Env.Global("writefile")
-	self.ReadFile = Env.Global("readfile")
-	self.IsFile = Env.Global("isfile")
-	self.IsFolder = Env.Global("isfolder")
-	self.MakeFolder = Env.Global("makefolder")
-	self.ListFiles = Env.Global("listfiles")
-	self.DeleteFile = Env.Global("delfile")
-
-	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+	self:_resolve()
 
 	return self
+end
+
+-- 文件函数可能晚一步才注入，每次操作前都补探测一次
+function SaveManager:_resolve()
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			self[entry.field] = Env.Global(entry.global)
+		end
+	end
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+end
+
+-- 给 UI 用的体检：缺哪些文件函数
+function SaveManager:Diagnose()
+	self:_resolve()
+	local missing = {}
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			missing[#missing + 1] = entry.global
+		end
+	end
+	return {
+		ready = #missing == 0,
+		folder = self.Folder,
+		missing = missing,
+	}
 end
 
 function SaveManager:SetFolder(folder)
@@ -364,6 +394,7 @@ function SaveManager:Feedback(ok, message)
 end
 
 function SaveManager:EnsureFolder()
+	self:_resolve()
 	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
 		return
 	end
@@ -403,6 +434,7 @@ function SaveManager:_applyUI(data)
 end
 
 function SaveManager:Save(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "执行器没有 writefile，无法保存"
 	end
@@ -438,6 +470,7 @@ function SaveManager:Save(name)
 end
 
 function SaveManager:Load(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "执行器没有 readfile，无法读取"
 	end
@@ -472,6 +505,7 @@ function SaveManager:Load(name)
 end
 
 function SaveManager:Delete(name)
+	self:_resolve()
 	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
 		return false, "执行器没有 delfile，无法删除"
 	end
@@ -483,6 +517,7 @@ function SaveManager:Delete(name)
 end
 
 function SaveManager:List()
+	self:_resolve()
 	local out = {}
 	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
 		return out
@@ -509,6 +544,7 @@ function SaveManager:List()
 end
 
 function SaveManager:Exists(name)
+	self:_resolve()
 	if type(name) ~= "string" or name == "" then
 		return false
 	end
@@ -520,6 +556,7 @@ function SaveManager:Exists(name)
 end
 
 function SaveManager:ClearAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end
@@ -528,6 +565,7 @@ function SaveManager:ClearAutoload()
 end
 
 function SaveManager:GetAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return nil
 	end
@@ -540,6 +578,7 @@ function SaveManager:GetAutoload()
 end
 
 function SaveManager:SetAutoload(name)
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end
@@ -549,6 +588,7 @@ function SaveManager:SetAutoload(name)
 end
 
 function SaveManager:LoadAutoload()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false, "没有文件系统"
 	end
@@ -570,6 +610,19 @@ end
 function SaveManager:BuildSection(tab)
 	local section = tab:Section("配置")
 
+	local status = section:Paragraph { Text = "" }
+	local function refreshStatus()
+		if type(self.Diagnose) ~= "function" then
+			return
+		end
+		local diag = self:Diagnose()
+		if diag.ready then
+			status:SetText("存储位置: " .. tostring(diag.folder))
+		else
+			status:SetText("⚠ 执行器缺少文件函数: " .. table.concat(diag.missing, ", ") .. " —— 配置无法保存")
+		end
+	end
+
 	local nameInput = section:Input {
 		Text = "配置名",
 		Default = "default",
@@ -578,21 +631,34 @@ function SaveManager:BuildSection(tab)
 
 	local list = section:Dropdown { Text = "已有配置", Values = {}, Searchable = true }
 
+	-- 选中列表项 = 把名字填进输入框；按钮只认输入框，
+	-- 避免"输入了新名字、按钮却操作了列表里旧的那一项"。
+	list:OnChanged(function(value)
+		if type(value) == "string" and value ~= "" then
+			nameInput:SetValue(value)
+		end
+	end)
+
 	local function refresh()
 		local names = self:List()
 		list:SetValues(names)
 		if #names > 0 and list:GetValue() == nil then
 			list:SetValue(names[1])
 		end
+		refreshStatus()
 	end
 
 	local function currentName()
-		local selected = list:GetValue()
-		if type(selected) == "string" and selected ~= "" then
-			return selected
-		end
 		return nameInput:GetValue()
 	end
+
+	section:Button {
+		Text = "刷新列表",
+		Callback = function()
+			refresh()
+			self:Feedback(true, "已刷新配置列表")
+		end,
+	}
 
 	section:Button {
 		Text = "创建配置",
@@ -608,6 +674,9 @@ function SaveManager:BuildSection(tab)
 			end
 			local ok, err = self:Save(name)
 			self:Feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
+			if ok then
+				list:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -628,6 +697,9 @@ function SaveManager:BuildSection(tab)
 			local name = currentName()
 			local ok, err = self:Save(name)
 			self:Feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			if ok then
+				list:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -698,13 +770,10 @@ __M[3] = function() --[[ Addons/ThemeEditor ]]
 ]]
 
 local Theme = __require(46)
+local ThemeManager = __require(25)
 
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
-
-local function toRGB(color)
-	return math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5)
-end
 
 function ThemeEditor.new(library)
 	return setmetatable({
@@ -712,8 +781,8 @@ function ThemeEditor.new(library)
 	}, ThemeEditor)
 end
 
-function ThemeEditor:SetBaseColor(color)
-	return self.Library:ApplyBaseColor(color)
+function ThemeEditor:SetBaseColor(color, mode)
+	return self.Library:ApplyBaseColor(color, mode)
 end
 
 function ThemeEditor:Reset()
@@ -726,12 +795,13 @@ function ThemeEditor:Build(tab)
 	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
-	-- 模式：Dark = 纯黑底，Light = 纯白底
+	-- 模式：Dark = 黑色系，Light = 白色系。
+	-- Light 模式下主题色再怎么暗，也会保持白底（由 ThemeManager.Mode() 决定），不会被翻成黑底。
 	local picker
 	local mode = section:Dropdown {
 		Text = "模式",
 		Values = { "Dark", "Light" },
-		Default = (library:GetTheme() == "Light") and "Light" or "Dark",
+		Default = ThemeManager.Mode(),
 	}
 
 	picker = section:Colorpicker {
@@ -746,6 +816,8 @@ function ThemeEditor:Build(tab)
 
 	mode:OnChanged(function(name)
 		library:SetTheme(name)
+		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
+		library:ApplyBaseColor(picker:GetValue(), name)
 		picker:SetValue(Theme.Accent)
 	end)
 
@@ -760,14 +832,36 @@ function ThemeEditor:Build(tab)
 	-- ===== 主题文件操作 =====
 	local themeSection = tab:Section("主题文件")
 
+	local status = themeSection:Paragraph { Text = "" }
+	local function refreshStatus()
+		if type(themeLibrary.Diagnose) ~= "function" then
+			status:SetText("主题文件功能不可用（缺少 ThemeLibrary）")
+			return
+		end
+		local diag = themeLibrary:Diagnose()
+		if diag.ready then
+			status:SetText("存储位置: " .. tostring(diag.folder))
+		else
+			status:SetText("⚠ 执行器缺少文件函数: " .. table.concat(diag.missing, ", ") .. " —— 主题无法保存")
+		end
+	end
+
 	local nameInput = themeSection:Input {
 		Text = "主题名",
 		Default = "MyTheme",
+		Placeholder = "MyTheme",
 		MaxLength = 24,
-		Finished = true,
 	}
 
 	local themeList = themeSection:Dropdown { Text = "已有主题", Values = {}, Searchable = true }
+
+	-- 选中列表项 = 把名字填进输入框。之后所有按钮只认输入框，
+	-- 不会再出现"输入了新名字、按钮却操作了列表里旧的那一项"。
+	themeList:OnChanged(function(value)
+		if type(value) == "string" and value ~= "" then
+			nameInput:SetValue(value)
+		end
+	end)
 
 	local function refresh()
 		local names = themeLibrary:List()
@@ -775,10 +869,11 @@ function ThemeEditor:Build(tab)
 		if #names > 0 and themeList:GetValue() == nil then
 			themeList:SetValue(names[1])
 		end
+		refreshStatus()
 	end
 
 	local function targetName()
-		return themeList:GetValue() or nameInput:GetValue()
+		return nameInput:GetValue()
 	end
 
 	local function feedback(ok, message)
@@ -796,10 +891,18 @@ function ThemeEditor:Build(tab)
 	end
 
 	themeSection:Button {
+		Text = "刷新列表",
+		Callback = function()
+			refresh()
+			feedback(true, "已刷新主题列表")
+		end,
+	}
+
+	themeSection:Button {
 		Text = "创建主题",
 		Callback = function()
-			local name = nameInput:GetValue()
-			if name == "" then
+			local name = targetName()
+			if type(name) ~= "string" or name == "" then
 				feedback(false, "主题名不能为空")
 				return
 			end
@@ -809,6 +912,9 @@ function ThemeEditor:Build(tab)
 			end
 			local ok, err = themeLibrary:Save(name)
 			feedback(ok, ok and ("已创建: " .. name) or ("创建失败: " .. tostring(err)))
+			if ok then
+				themeList:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -820,6 +926,8 @@ function ThemeEditor:Build(tab)
 			local ok, err = themeLibrary:Load(name)
 			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
 			picker:SetValue(Theme.Accent)
+			mode:SetValue(ThemeManager.Mode())
+			refreshStatus()
 		end,
 	}
 
@@ -829,6 +937,9 @@ function ThemeEditor:Build(tab)
 			local name = targetName()
 			local ok, err = themeLibrary:Save(name)
 			feedback(ok, ok and ("已覆盖: " .. tostring(name)) or ("覆盖失败: " .. tostring(err)))
+			if ok then
+				themeList:SetValue(name)
+			end
 			refresh()
 		end,
 	}
@@ -862,6 +973,7 @@ function ThemeEditor:Build(tab)
 			themeLibrary:ClearDefault()
 			library:SetTheme("Dark")
 			picker:SetValue(Theme.Accent)
+			mode:SetValue("Dark")
 			feedback(true, "已恢复默认（Dark）")
 		end,
 	}
@@ -897,6 +1009,16 @@ local Serializer = __require(22)
 local ThemeLibrary = {}
 ThemeLibrary.__index = ThemeLibrary
 
+local FS_NAMES = {
+	{ field = "WriteFile", global = "writefile" },
+	{ field = "ReadFile", global = "readfile" },
+	{ field = "IsFile", global = "isfile" },
+	{ field = "IsFolder", global = "isfolder" },
+	{ field = "MakeFolder", global = "makefolder" },
+	{ field = "ListFiles", global = "listfiles" },
+	{ field = "DeleteFile", global = "delfile" },
+}
+
 function ThemeLibrary.new(library)
 	local self = setmetatable({}, ThemeLibrary)
 
@@ -905,17 +1027,40 @@ function ThemeLibrary.new(library)
 	self.Extension = ".luau"
 	self.ExtensionLength = 5
 
-	self.WriteFile = Env.Global("writefile")
-	self.ReadFile = Env.Global("readfile")
-	self.IsFile = Env.Global("isfile")
-	self.IsFolder = Env.Global("isfolder")
-	self.MakeFolder = Env.Global("makefolder")
-	self.ListFiles = Env.Global("listfiles")
-	self.DeleteFile = Env.Global("delfile")
+	for _, entry in ipairs(FS_NAMES) do
+		self[entry.field] = Env.Global(entry.global)
+	end
 
-	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+	self:_resolve()
 
 	return self
+end
+
+-- 文件函数可能晚一步才注入（或第一次探测时执行器还没准备好），
+-- 所以每次操作前都补一次探测，而不是在 new 时永久定格。
+function ThemeLibrary:_resolve()
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			self[entry.field] = Env.Global(entry.global)
+		end
+	end
+	self.HasFilesystem = type(self.WriteFile) == "function" and type(self.ReadFile) == "function"
+end
+
+-- 给 UI 用的体检：缺哪些文件函数、当前存到哪
+function ThemeLibrary:Diagnose()
+	self:_resolve()
+	local missing = {}
+	for _, entry in ipairs(FS_NAMES) do
+		if type(self[entry.field]) ~= "function" then
+			missing[#missing + 1] = entry.global
+		end
+	end
+	return {
+		ready = #missing == 0,
+		folder = self.Folder,
+		missing = missing,
+	}
 end
 
 function ThemeLibrary:SetFolder(folder)
@@ -926,10 +1071,11 @@ function ThemeLibrary:SetFolder(folder)
 end
 
 function ThemeLibrary:GetPath(name)
-	return self.Folder .. "/" .. name .. self.Extension
+	return self.Folder .. "/" .. tostring(name) .. self.Extension
 end
 
 function ThemeLibrary:EnsureFolder()
+	self:_resolve()
 	if not self.HasFilesystem or type(self.MakeFolder) ~= "function" then
 		return
 	end
@@ -950,6 +1096,7 @@ function ThemeLibrary:EnsureFolder()
 end
 
 function ThemeLibrary:List()
+	self:_resolve()
 	local out = {}
 	if not self.HasFilesystem or type(self.ListFiles) ~= "function" then
 		return out
@@ -976,6 +1123,10 @@ function ThemeLibrary:List()
 end
 
 function ThemeLibrary:Exists(name)
+	self:_resolve()
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
 	if not self.HasFilesystem or type(self.IsFile) ~= "function" then
 		return false
 	end
@@ -985,8 +1136,9 @@ end
 
 -- 把当前调色板存成主题文件
 function ThemeLibrary:Save(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "执行器没有 writefile，无法保存"
+		return false, "执行器缺少 writefile / readfile，无法保存主题"
 	end
 	if type(name) ~= "string" or name == "" then
 		return false, "主题名不能为空"
@@ -1017,8 +1169,9 @@ function ThemeLibrary:Save(name)
 end
 
 function ThemeLibrary:Load(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "执行器没有 readfile，无法读取"
+		return false, "执行器缺少 readfile，无法读取主题"
 	end
 	if type(name) ~= "string" or name == "" then
 		return false, "主题名不能为空"
@@ -1043,8 +1196,9 @@ function ThemeLibrary:Load(name)
 end
 
 function ThemeLibrary:Delete(name)
+	self:_resolve()
 	if not self.HasFilesystem or type(self.DeleteFile) ~= "function" then
-		return false, "执行器没有 delfile，无法删除"
+		return false, "执行器没有 delfile，无法删除主题"
 	end
 	if not self:Exists(name) then
 		return false, "主题不存在: " .. tostring(name)
@@ -1057,8 +1211,9 @@ function ThemeLibrary:Delete(name)
 end
 
 function ThemeLibrary:SetDefault(name)
+	self:_resolve()
 	if not self.HasFilesystem then
-		return false, "没有文件系统"
+		return false, "执行器缺少 writefile，无法设默认主题"
 	end
 	self:EnsureFolder()
 	local ok = pcall(self.WriteFile, self.Folder .. "/_default.txt", tostring(name or ""))
@@ -1066,6 +1221,7 @@ function ThemeLibrary:SetDefault(name)
 end
 
 function ThemeLibrary:GetDefault()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return nil
 	end
@@ -1084,6 +1240,7 @@ function ThemeLibrary:GetDefault()
 end
 
 function ThemeLibrary:ClearDefault()
+	self:_resolve()
 	if not self.HasFilesystem then
 		return false
 	end
@@ -4216,20 +4373,78 @@ local Players = game:GetService("Players")
 local Env = {}
 
 -- 按名字从执行器全局环境取函数
-function Env.Global(name)
+-- 顺序：getgenv()（执行器标准）→ _G → getfenv(0)/getfenv(1)
+-- 很多执行器的 writefile/readfile/listfiles 只在 getgenv() 里，_G 是 Roblox 的共享表，取不到。
+local ALIASES = {
+	writefile = { "writefile", "write_file" },
+	readfile = { "readfile", "read_file" },
+	isfile = { "isfile", "file_exists", "is_file" },
+	isfolder = { "isfolder", "folder_exists", "is_folder" },
+	makefolder = { "makefolder", "make_folder", "create_folder" },
+	listfiles = { "listfiles", "list_files" },
+	delfile = { "delfile", "deletefile", "delete_file" },
+}
+
+local function lookupIn(env, name)
+	if env == nil or (type(env) ~= "table" and type(env) ~= "userdata") then
+		return nil
+	end
 	local ok, value = pcall(function()
-		return _G[name]
+		return env[name]
 	end)
-	if ok and value ~= nil then
+	if ok then
 		return value
 	end
-	local ok2, value2 = pcall(function()
-		return getfenv(0)[name]
-	end)
-	if ok2 then
-		return value2
-	end
 	return nil
+end
+
+function Env.Global(name)
+	local names = ALIASES[name] or { name }
+	local value
+
+	if type(getgenv) == "function" then
+		local ok, env = pcall(getgenv)
+		if ok then
+			for _, candidate in ipairs(names) do
+				value = lookupIn(env, candidate)
+				if value ~= nil then
+					break
+				end
+			end
+		end
+	end
+
+	if value == nil then
+		for _, candidate in ipairs(names) do
+			local ok, v = pcall(function()
+				return _G[candidate]
+			end)
+			if ok and v ~= nil then
+				value = v
+				break
+			end
+		end
+	end
+
+	if value == nil and type(getfenv) == "function" then
+		for level = 0, 1 do
+			local ok, env = pcall(getfenv, level)
+			if ok and env ~= nil then
+				for _, candidate in ipairs(names) do
+					local v = lookupIn(env, candidate)
+					if v ~= nil then
+						value = v
+						break
+					end
+				end
+				if value ~= nil then
+					break
+				end
+			end
+		end
+	end
+
+	return value
 end
 
 -- UI 容器：gethui 优先，否则 PlayerGui
@@ -5011,9 +5226,13 @@ __M[24] = function() --[[ Core/ThemeFactory ]]
 --[[
     ThemeFactory · 一个颜色 → 一整套配色（全不透明）
 
+    模式（mode）：
+      "Dark"   深色底（黑色系 + 主题色）
+      "Light"  浅色底（白色系 + 主题色）
+      nil      按颜色亮度自动判断（兼容旧调用）
+
     选一个「主题色」，自动推导：
-      · 深色底（选的颜色偏暗时）
-      · 浅色底（选的颜色偏亮时，自动白色模式）
+      · 深色底、浅色底
       · 强调色、标题栏、Tab、边框、分隔线
     所有颜色都是实色（*Transparency = 0），半透明效果用"预先混色"实现，
     这样拖动/移动窗口时不会透出后面的内容。
@@ -5033,7 +5252,7 @@ local function mix(a, b, t)
 	)
 end
 
-function ThemeFactory.Build(baseColor)
+function ThemeFactory.Build(baseColor, mode)
 	local h, s, v = baseColor:ToHSV()
 
 	-- 接近灰白的颜色没有有意义的色相，默认用蓝色，避免变成"红色系白主题"
@@ -5042,7 +5261,18 @@ function ThemeFactory.Build(baseColor)
 
 	local r, g, b = baseColor.R, baseColor.G, baseColor.B
 	local luminance = 0.299 * r + 0.587 * g + 0.114 * b
-	local light = luminance > 0.62
+
+	-- 关键：传了 mode 就以 mode 为准。
+	-- 玩家选的是"浅色模式"，那主题色再怎么暗，也应该是"白底 + 这个颜色"，
+	-- 而不是被亮度判断翻成黑底。
+	local light
+	if mode == "Light" then
+		light = true
+	elseif mode == "Dark" then
+		light = false
+	else
+		light = luminance > 0.62
+	end
 
 	local function shade(value, saturationScale)
 		return Color3.fromHSV(hue, clamp(saturation * (saturationScale or 0.3), 0, 1), clamp(value, 0, 1))
@@ -5240,6 +5470,23 @@ end
 
 function ThemeManager.Current()
 	return ThemeManager.current
+end
+
+-- 当前是浅色还是深色模式。
+-- 内置主题直接按名字；自定义主题按 Bg 的亮度判断（浅底 = Light）。
+function ThemeManager.Mode()
+	local current = ThemeManager.current
+	if current == "Light" then
+		return "Light"
+	elseif current == "Dark" then
+		return "Dark"
+	end
+	local bg = ThemeManager.palette.Bg
+	if bg ~= nil then
+		local luminance = 0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B
+		return luminance > 0.62 and "Light" or "Dark"
+	end
+	return "Dark"
 end
 
 -- 必须先有一份初始调色板，组件 require 时才拿得到颜色
@@ -5451,6 +5698,8 @@ return function(card, config)
 	local dragMode = nil -- "sv" | "hue" | "alpha"
 
 	local hue, saturation, value = 0, 1, 1
+	-- 最近一次由本控件写进 State 的颜色（用来区分"外部改色"和"自己拖出来的颜色"）
+	local lastEmittedColor = nil
 
 	local picker = { Type = "Colorpicker", Opened = false }
 
@@ -5481,11 +5730,21 @@ return function(card, config)
 		local color = getColor()
 		local alpha = getAlpha()
 
-		local h, s, v = colorToHSV(color)
-		if s > 0.001 then
-			hue = h
+		-- 只有颜色来自外部（SetValue / 读档 / 别的代码）时才从颜色反推 HSV。
+		-- 自己拖出来的颜色保留本地 H/S/V：否则拖到 v=0（纯黑）时，
+		-- 黑色反推回来 S=0，光标会从右下角突然跳到左下角。
+		if lastEmittedColor == nil
+			or color.R ~= lastEmittedColor.R
+			or color.G ~= lastEmittedColor.G
+			or color.B ~= lastEmittedColor.B
+		then
+			local h, s, v = colorToHSV(color)
+			if s > 0.001 then
+				hue = h
+			end
+			saturation, value = s, v
 		end
-		saturation, value = s, v
+		lastEmittedColor = color
 
 		-- 触发器：透明度直接画出来（能看见底下的行）
 		trigger.BackgroundColor3 = color
@@ -5516,7 +5775,11 @@ return function(card, config)
 		end
 		local s = clamp01((position.X - absolute.X) / size.X)
 		local v = 1 - clamp01((position.Y - absolute.Y) / size.Y)
-		state:Set(key, Color3.fromHSV(hue, s, v))
+		-- 本地先记下来，再写 State：Setter 里的 repaint 就不会用 HSV 反推把 S 抹掉
+		saturation, value = s, v
+		local color = Color3.fromHSV(hue, s, v)
+		lastEmittedColor = color
+		state:Set(key, color)
 	end
 
 	local function updateHue(position)
@@ -5536,7 +5799,10 @@ return function(card, config)
 		if v < 0.02 then
 			v = 0.6
 		end
-		state:Set(key, Color3.fromHSV(h, s, v))
+		hue, saturation, value = h, s, v
+		local color = Color3.fromHSV(h, s, v)
+		lastEmittedColor = color
+		state:Set(key, color)
 	end
 
 	local function updateAlpha(position)
@@ -9280,7 +9546,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.23.0"
+return "0.24.0"
 end
 
 return __require(1)
