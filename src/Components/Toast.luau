@@ -109,16 +109,24 @@ function Toast.Push(config)
 		Parent = card,
 	})
 
-	-- 顶部 2px 指示条：固定高度，不参与 AutomaticSize 的循环
-	-- （之前用「靠左、高度 1,-16」既会让父子互相依赖，又会参与 UIListLayout）
-	local accent = Creator.New("Frame", {
-		Name = "Accent",
+	-- 顶部细线作为倒计时轨道：填充会逐渐耗尽。
+	local progressTrack = Creator.New("Frame", {
+		Name = "CountdownTrack",
 		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = accentColor(config.Type),
+		BackgroundColor3 = Theme.Border,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		LayoutOrder = -1,
 		Parent = card,
+	})
+	local accent = progressTrack
+	local progressFill = Creator.New("Frame", {
+		Name = "CountdownFill",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = accentColor(config.Type),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = progressTrack,
 	})
 
 	local header = Creator.New("Frame", {
@@ -149,28 +157,10 @@ function Toast.Push(config)
 		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 0),
-		Size = UDim2.fromOffset(36, 16),
-		Parent = header,
-	})
-
-	local progressTrack = Creator.New("Frame", {
-		Name = "CountdownTrack",
-		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = Theme.Border,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		LayoutOrder = 3,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -4),
+		Size = UDim2.fromOffset(44, 14),
 		Parent = card,
-	})
-	local progressFill = Creator.New("Frame", {
-		Name = "CountdownFill",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = accentColor(config.Type),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Parent = progressTrack,
 	})
 
 	local content = Creator.New("TextLabel", {
@@ -184,7 +174,7 @@ function Toast.Push(config)
 		TextWrapped = true,
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.new(1, -50, 0, 0),
 		LayoutOrder = 2,
 		Parent = card,
 	})
@@ -195,7 +185,7 @@ function Toast.Push(config)
 
 	local entry = {
 		Card = card,
-		Accent = accent,
+		Accent = progressTrack,
 		Title = title,
 		Content = content,
 		Countdown = countdown,
@@ -225,7 +215,6 @@ function Toast.Push(config)
 
 		Motion.To(card, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(stroke, { Transparency = 1 }, 0.16)
-		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(title, { TextTransparency = 1 }, 0.16)
 		Motion.To(content, { TextTransparency = 1 }, 0.16)
 		Motion.To(countdown, { TextTransparency = 1 }, 0.16)
@@ -257,16 +246,23 @@ function Toast.Push(config)
 		end
 	end)
 
+	local duration = config.Duration
+	if duration == nil then
+		duration = 4
+	end
+
 	-- 淡入
 	Motion.To(card, { BackgroundTransparency = Theme.PanelTransparency }, 0.18)
 	Motion.To(stroke, { Transparency = Theme.BorderTransparency }, 0.18)
-	Motion.To(accent, { BackgroundTransparency = 0 }, 0.18)
+	Motion.To(progressTrack, { BackgroundColor3 = accentColor(config.Type), BackgroundTransparency = Theme.BorderTransparency }, 0.18)
 	Motion.To(title, { TextTransparency = 0 }, 0.18)
 	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 	if duration ~= 0 then
 		Motion.To(countdown, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
-		Motion.To(progressTrack, { BackgroundTransparency = Theme.BorderTransparency }, 0.18)
 		Motion.To(progressFill, { BackgroundTransparency = 0 }, 0.18)
+	else
+		progressTrack.Visible = false
+		countdown.Visible = false
 	end
 
 	-- 卡片高度由内容决定（强调条是固定 2px，不会再撑爆）
@@ -278,15 +274,6 @@ function Toast.Push(config)
 			print(("[MyUI] 通知高度仍然异常（%d）"):format(math.floor(card.AbsoluteSize.Y)))
 		end
 	end)
-
-	local duration = config.Duration
-	if duration == nil then
-		duration = 4
-	end
-	if duration == 0 then
-		countdown.Visible = false
-		progressTrack.Visible = false
-	end
 
 	-- 兜底：万一还有别的循环把高度撑爆，夹到 200px 并截断
 	schedule(0.2, function()
@@ -334,7 +321,7 @@ function Toast.RefreshTheme()
 			entry.Title.TextColor3 = Theme.Text
 			entry.Content.TextColor3 = Theme.TextMuted
 			entry.Countdown.TextColor3 = Theme.TextMuted
-			entry.ProgressTrack.BackgroundColor3 = Theme.Border
+			entry.ProgressTrack.BackgroundColor3 = accentColor(entry.Kind)
 			entry.ProgressFill.BackgroundColor3 = accentColor(entry.Kind)
 			entry.Stroke.Color = Theme.Border
 			entry.Accent.BackgroundColor3 = accentColor(entry.Kind)

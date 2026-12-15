@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.29.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-15 08:30 UTC
+    MyUI v0.30.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 10:09 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -3675,16 +3675,24 @@ function Toast.Push(config)
 		Parent = card,
 	})
 
-	-- 顶部 2px 指示条：固定高度，不参与 AutomaticSize 的循环
-	-- （之前用「靠左、高度 1,-16」既会让父子互相依赖，又会参与 UIListLayout）
-	local accent = Creator.New("Frame", {
-		Name = "Accent",
+	-- 顶部细线作为倒计时轨道：填充会逐渐耗尽。
+	local progressTrack = Creator.New("Frame", {
+		Name = "CountdownTrack",
 		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = accentColor(config.Type),
+		BackgroundColor3 = Theme.Border,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		LayoutOrder = -1,
 		Parent = card,
+	})
+	local accent = progressTrack
+	local progressFill = Creator.New("Frame", {
+		Name = "CountdownFill",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = accentColor(config.Type),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = progressTrack,
 	})
 
 	local header = Creator.New("Frame", {
@@ -3715,28 +3723,10 @@ function Toast.Push(config)
 		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 0),
-		Size = UDim2.fromOffset(36, 16),
-		Parent = header,
-	})
-
-	local progressTrack = Creator.New("Frame", {
-		Name = "CountdownTrack",
-		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = Theme.Border,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		LayoutOrder = 3,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -4),
+		Size = UDim2.fromOffset(44, 14),
 		Parent = card,
-	})
-	local progressFill = Creator.New("Frame", {
-		Name = "CountdownFill",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = accentColor(config.Type),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Parent = progressTrack,
 	})
 
 	local content = Creator.New("TextLabel", {
@@ -3750,7 +3740,7 @@ function Toast.Push(config)
 		TextWrapped = true,
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.new(1, -50, 0, 0),
 		LayoutOrder = 2,
 		Parent = card,
 	})
@@ -3761,7 +3751,7 @@ function Toast.Push(config)
 
 	local entry = {
 		Card = card,
-		Accent = accent,
+		Accent = progressTrack,
 		Title = title,
 		Content = content,
 		Countdown = countdown,
@@ -3791,7 +3781,6 @@ function Toast.Push(config)
 
 		Motion.To(card, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(stroke, { Transparency = 1 }, 0.16)
-		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(title, { TextTransparency = 1 }, 0.16)
 		Motion.To(content, { TextTransparency = 1 }, 0.16)
 		Motion.To(countdown, { TextTransparency = 1 }, 0.16)
@@ -3823,16 +3812,23 @@ function Toast.Push(config)
 		end
 	end)
 
+	local duration = config.Duration
+	if duration == nil then
+		duration = 4
+	end
+
 	-- 淡入
 	Motion.To(card, { BackgroundTransparency = Theme.PanelTransparency }, 0.18)
 	Motion.To(stroke, { Transparency = Theme.BorderTransparency }, 0.18)
-	Motion.To(accent, { BackgroundTransparency = 0 }, 0.18)
+	Motion.To(progressTrack, { BackgroundColor3 = accentColor(config.Type), BackgroundTransparency = Theme.BorderTransparency }, 0.18)
 	Motion.To(title, { TextTransparency = 0 }, 0.18)
 	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
 	if duration ~= 0 then
 		Motion.To(countdown, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
-		Motion.To(progressTrack, { BackgroundTransparency = Theme.BorderTransparency }, 0.18)
 		Motion.To(progressFill, { BackgroundTransparency = 0 }, 0.18)
+	else
+		progressTrack.Visible = false
+		countdown.Visible = false
 	end
 
 	-- 卡片高度由内容决定（强调条是固定 2px，不会再撑爆）
@@ -3844,15 +3840,6 @@ function Toast.Push(config)
 			print(("[MyUI] 通知高度仍然异常（%d）"):format(math.floor(card.AbsoluteSize.Y)))
 		end
 	end)
-
-	local duration = config.Duration
-	if duration == nil then
-		duration = 4
-	end
-	if duration == 0 then
-		countdown.Visible = false
-		progressTrack.Visible = false
-	end
 
 	-- 兜底：万一还有别的循环把高度撑爆，夹到 200px 并截断
 	schedule(0.2, function()
@@ -3900,7 +3887,7 @@ function Toast.RefreshTheme()
 			entry.Title.TextColor3 = Theme.Text
 			entry.Content.TextColor3 = Theme.TextMuted
 			entry.Countdown.TextColor3 = Theme.TextMuted
-			entry.ProgressTrack.BackgroundColor3 = Theme.Border
+			entry.ProgressTrack.BackgroundColor3 = accentColor(entry.Kind)
 			entry.ProgressFill.BackgroundColor3 = accentColor(entry.Kind)
 			entry.Stroke.Color = Theme.Border
 			entry.Accent.BackgroundColor3 = accentColor(entry.Kind)
@@ -6258,6 +6245,7 @@ __M[27] = function() --[[ Elements/Colorpicker ]]
 local UserInputService = game:GetService("UserInputService")
 
 local Creator = __require(15)
+local Env = __require(17)
 local Theme = __require(46)
 local Tokens = __require(49)
 
@@ -6265,8 +6253,10 @@ local PAD = 8
 local SV_SIZE = 150
 local BAR_WIDTH = 14
 local BAR_GAP = 6
+local INFO_HEIGHT = 50
+local FOOTER_HEIGHT = 128
 local PANEL_WIDTH = PAD * 2 + SV_SIZE + BAR_GAP + BAR_WIDTH + BAR_GAP + BAR_WIDTH -- 206
-local PANEL_HEIGHT = PAD * 2 + SV_SIZE -- 166
+local PANEL_HEIGHT = PAD * 2 + SV_SIZE + INFO_HEIGHT + FOOTER_HEIGHT -- 344
 
 local HUE_X = PAD + SV_SIZE + BAR_GAP
 local ALPHA_X = HUE_X + BAR_WIDTH + BAR_GAP
@@ -6317,12 +6307,18 @@ return function(card, config)
 		defaultColor = Theme.Accent
 	end
 	local defaultAlpha = clamp01(config.DefaultAlpha == nil and 1 or config.DefaultAlpha)
+	local onThemeColor = type(card.Library.ApplyBaseColor) == "function"
 
 	local panel
 	local shield
 	local openedAt = 0
 	local closedAt = 0
 	local svFrame, svCursor, hueBar, hueHandle, alphaBar, alphaHandle, alphaGradient
+	local hexValueLabel, rgbValueLabel, panelTabs, paletteView, modeView
+	local paletteButtons, modeButtons = {}, {}
+	local panelTabRefs = {}
+	local themedObjects = {}
+	local selectedPanelView = "palette"
 	local opened = false
 	local dragging = false
 	local dragMode = nil -- "sv" | "hue" | "alpha"
@@ -6331,7 +6327,10 @@ return function(card, config)
 	-- 最近一次由本控件写进 State 的颜色（用来区分"外部改色"和"自己拖出来的颜色"）
 	local lastEmittedColor = nil
 
-	local picker = { Type = "Colorpicker", Opened = false }
+	local picker = { Type = "Colorpicker", Opened = false, Mode = "无" }
+	local modeConnection
+	local modeClock = os.clock()
+	local modeBaseHue, modeBaseSaturation, modeBaseValue = hue, saturation, value
 
 	local function getColor()
 		return state:Get(key) or defaultColor
@@ -6341,10 +6340,18 @@ return function(card, config)
 		return clamp01(state:Get(alphaKey))
 	end
 
+	local function setBaseColor(color)
+		if onThemeColor then
+			card.Library:ApplyBaseColor(color)
+		else
+			picker:SetValue(color)
+		end
+	end
+
 	-- ===== 触发器 =====
 	local trigger = Creator.New("TextButton", {
 		Name = "Trigger",
-		Size = UDim2.fromOffset(48, 22),
+		Size = UDim2.fromOffset(22, 22),
 		BackgroundColor3 = defaultColor,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -6379,11 +6386,19 @@ return function(card, config)
 		-- 触发器：透明度直接画出来（能看见底下的行）
 		trigger.BackgroundColor3 = color
 		trigger.BackgroundTransparency = 1 - alpha
+		if hexValueLabel and rgbValueLabel then
+			local r = math.floor(color.R * 255 + 0.5)
+			local g = math.floor(color.G * 255 + 0.5)
+			local b = math.floor(color.B * 255 + 0.5)
+			hexValueLabel.Text = string.format("#%02X%02X%02X", r, g, b)
+			rgbValueLabel.Text = string.format("%d, %d, %d", r, g, b)
+		end
 
 		if not panel then
 			return
 		end
 
+		triggerStroke.Color = Theme.Border
 		svFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 		svCursor.Position = UDim2.fromScale(saturation, 1 - value)
 		hueHandle.Position = UDim2.fromScale(0.5, hue)
@@ -6391,8 +6406,8 @@ return function(card, config)
 
 		alphaGradient.Color = ColorSequence.new(Color3.fromHSV(hue, saturation, value))
 		alphaGradient.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 1),
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0),
 		})
 	end
 
@@ -6641,23 +6656,41 @@ return function(card, config)
 			Parent = panel,
 		})
 
-		local gradientFrame = Creator.New("Frame", {
-			Name = "AlphaFill",
+		local checker = Creator.New("Frame", {
+			Name = "AlphaChecker",
 			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundColor3 = Theme.TextMuted,
 			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 			ZIndex = 31,
 			Parent = alphaBar,
+		}, {
+			Creator.New("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(Theme.Bg, Theme.Panel),
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0),
+					NumberSequenceKeypoint.new(0.2, 0),
+					NumberSequenceKeypoint.new(0.2, 0.65),
+					NumberSequenceKeypoint.new(0.4, 0.65),
+					NumberSequenceKeypoint.new(0.4, 0),
+					NumberSequenceKeypoint.new(0.6, 0),
+					NumberSequenceKeypoint.new(0.6, 0.65),
+					NumberSequenceKeypoint.new(0.8, 0.65),
+					NumberSequenceKeypoint.new(0.8, 0),
+					NumberSequenceKeypoint.new(1, 0),
+				}),
+			}),
 		})
+		table.insert(themedObjects, { Instance = checker, Role = "checker" })
 		alphaGradient = Creator.New("UIGradient", {
 			Rotation = 90,
 			Color = ColorSequence.new(Color3.new(1, 1, 1)),
 			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0),
-				NumberSequenceKeypoint.new(1, 1),
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(1, 0),
 			}),
-			Parent = gradientFrame,
+			Parent = checker,
 		})
 
 		alphaHandle = Creator.New("Frame", {
@@ -6672,6 +6705,180 @@ return function(card, config)
 			Parent = alphaBar,
 		})
 		Creator.Stroke(alphaHandle, Color3.new(0, 0, 0), 0.5, 1)
+
+		local infoY = PAD + SV_SIZE + 8
+		local function makeValueRow(name, valueY, buttonText, copyValue)
+			local valueBox = Creator.New("TextLabel", {
+				Name = name .. "Value",
+				Text = "",
+				FontFace = Creator.Font(),
+				TextSize = 11,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				BackgroundColor3 = Theme.Bg,
+				BackgroundTransparency = 0,
+				BorderSizePixel = 0,
+			Position = UDim2.fromOffset(PAD, infoY + valueY),
+			Size = UDim2.new(1, -PAD * 2 - 60, 0, 20),
+				ZIndex = 23,
+				Parent = panel,
+			})
+			Creator.Stroke(valueBox, Theme.Border, Theme.BorderTransparency)
+			table.insert(themedObjects, { Instance = valueBox, Role = "value" })
+			local copyButton = Creator.New("TextButton", {
+				Name = name .. "Copy",
+				Text = buttonText,
+				FontFace = Creator.Font(),
+				TextSize = 10,
+				TextColor3 = Theme.Text,
+				BackgroundColor3 = Theme.AccentDim,
+				BackgroundTransparency = Theme.AccentDimTransparency,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -PAD, 0, infoY + valueY),
+			Size = UDim2.fromOffset(56, 20),
+				ZIndex = 23,
+				Parent = panel,
+			})
+			Creator.Stroke(copyButton, Theme.Border, Theme.BorderTransparency)
+			table.insert(themedObjects, { Instance = copyButton, Role = "copy" })
+			card.Registry:Connect(copyButton.MouseButton1Click, function()
+				local text = copyValue()
+				local setter = Env.Global("setclipboard") or Env.Global("toclipboard")
+				if type(setter) == "function" then
+					pcall(setter, text)
+				end
+				if type(card.Library.Notify) == "function" then
+					card.Library:Notify { Title = "颜色已复制", Content = text, Duration = 2, Type = "success" }
+				end
+			end)
+			return valueBox
+		end
+		hexValueLabel = makeValueRow("Hex", 0, "复制 HEX", function() return hexValueLabel.Text end)
+		rgbValueLabel = makeValueRow("RGB", 24, "复制 RGB", function() return rgbValueLabel.Text end)
+
+		local tabsY = infoY + INFO_HEIGHT
+		panelTabs = Creator.New("Frame", {
+			Name = "PickerTabs",
+			Position = UDim2.fromOffset(PAD, tabsY),
+			Size = UDim2.new(1, -PAD * 2, 0, 24),
+			BackgroundTransparency = 1,
+			ZIndex = 23,
+			Parent = panel,
+		})
+		local function makePanelTab(text, x, viewName)
+			local button = Creator.New("TextButton", {
+				Name = viewName .. "Tab",
+				Text = text,
+				FontFace = Creator.Font(),
+				TextSize = 11,
+				TextColor3 = Theme.TextMuted,
+				BackgroundColor3 = Theme.AccentDim,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Position = UDim2.fromOffset(x, 0),
+				Size = UDim2.new(0.5, -3, 1, 0),
+				ZIndex = 24,
+				Parent = panelTabs,
+			})
+			card.Registry:Connect(button.MouseButton1Click, function()
+				selectedPanelView = viewName
+				paletteView.Visible = viewName == "palette"
+				modeView.Visible = viewName == "mode"
+				paletteTab.BackgroundTransparency = viewName == "palette" and 0 or 1
+				paletteTab.TextColor3 = viewName == "palette" and Theme.Text or Theme.TextMuted
+				modeTab.BackgroundTransparency = viewName == "mode" and 0 or 1
+				modeTab.TextColor3 = viewName == "mode" and Theme.Text or Theme.TextMuted
+			end)
+			return button
+		end
+		local paletteTab = makePanelTab("调色板", 0, "palette")
+		local modeTab = makePanelTab("模式", math.floor(PANEL_WIDTH / 2) - PAD, "mode")
+		panelTabRefs = { palette = paletteTab, mode = modeTab }
+		paletteButtons = { paletteTab }
+		modeButtons = { modeTab }
+		table.insert(themedObjects, { Instance = paletteTab, Role = "tab" })
+		table.insert(themedObjects, { Instance = modeTab, Role = "tab" })
+		paletteTab.BackgroundTransparency = 0
+		paletteTab.TextColor3 = Theme.Text
+		paletteView = Creator.New("Frame", {
+			Name = "PaletteView",
+			Position = UDim2.fromOffset(PAD, tabsY + 26),
+			Size = UDim2.new(1, -PAD * 2, 0, 24),
+			BackgroundTransparency = 1,
+			ZIndex = 23,
+			Parent = panel,
+		})
+		modeView = Creator.New("Frame", {
+			Name = "ModeView",
+			Position = UDim2.fromOffset(PAD, tabsY + 26),
+			Size = UDim2.new(1, -PAD * 2, 0, 92),
+			BackgroundTransparency = 1,
+			Visible = false,
+			ZIndex = 23,
+			Parent = panel,
+		})
+		local palette = {
+			{ "红", Color3.fromRGB(239, 68, 68) }, { "橙", Color3.fromRGB(249, 115, 22) },
+			{ "黄", Color3.fromRGB(234, 179, 8) }, { "绿", Color3.fromRGB(34, 197, 94) },
+			{ "青", Color3.fromRGB(20, 184, 166) }, { "蓝", Color3.fromRGB(59, 130, 246) },
+			{ "紫", Color3.fromRGB(168, 85, 247) }, { "粉", Color3.fromRGB(236, 72, 153) },
+		}
+		for index, item in ipairs(palette) do
+			local swatch = Creator.New("TextButton", {
+				Name = "Swatch" .. index,
+				Text = "",
+				BackgroundColor3 = item[2],
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Position = UDim2.fromOffset(((index - 1) % 8) * 23, 2),
+			Size = UDim2.fromOffset(18, 18),
+				ZIndex = 24,
+				Parent = paletteView,
+			})
+			Creator.Stroke(swatch, Theme.Border, Theme.BorderTransparency)
+			table.insert(themedObjects, { Instance = swatch, Role = "swatch" })
+			card.Registry:Connect(swatch.MouseButton1Click, function()
+				setBaseColor(item[2])
+			end)
+			if index == 1 then
+				paletteButtons[2] = swatch
+			end
+		end
+		local modeNames = { "无", "彩虹", "渐变", "振荡", "锯齿", "频闪" }
+		local modeDescriptions = { "静态色", "循环色相", "双色往返", "平滑呼吸", "阶梯变化", "快速闪动" }
+		modeButtons = {}
+		for index, name in ipairs(modeNames) do
+			local modeButton = Creator.New("TextButton", {
+				Name = "Mode" .. index,
+				Text = name .. "  " .. modeDescriptions[index],
+				FontFace = Creator.Font(),
+				TextSize = 10,
+				TextColor3 = Theme.TextMuted,
+				BackgroundColor3 = Theme.AccentDim,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Position = UDim2.fromOffset(((index - 1) % 2) * 94, math.floor((index - 1) / 2) * 24),
+				Size = UDim2.fromOffset(90, 22),
+				ZIndex = 24,
+				Parent = modeView,
+			})
+			table.insert(themedObjects, { Instance = modeButton, Role = "mode" })
+			card.Registry:Connect(modeButton.MouseButton1Click, function()
+				picker:SetMode(name)
+				for _, candidate in ipairs(modeButtons) do
+					if candidate:IsA("TextButton") then
+						candidate.BackgroundTransparency = candidate == modeButton and 0 or 1
+						candidate.TextColor3 = candidate == modeButton and Theme.Text or Theme.TextMuted
+					end
+				end
+			end)
+			table.insert(modeButtons, modeButton)
+		end
 
 		-- 三个区域的按下事件
 		local function bind(target, mode)
@@ -6750,6 +6957,8 @@ return function(card, config)
 		stopDrag()
 		window._activeColorpicker = picker
 		panel.Visible = true
+		paletteView.Visible = selectedPanelView == "palette"
+		modeView.Visible = selectedPanelView == "mode"
 		if shield then
 			shield.Visible = true
 		end
@@ -6895,6 +7104,28 @@ return function(card, config)
 			panel.BackgroundTransparency = Theme.PanelTransparency
 			picker._panelStroke.Color = Theme.Border
 			alphaBar.BackgroundColor3 = Theme.Bg
+			for _, item in ipairs(themedObjects) do
+				local object = item.Instance
+				if object and object.Parent then
+					if item.Role == "value" then
+						object.BackgroundColor3 = Theme.Bg
+						object.TextColor3 = Theme.Text
+					elseif item.Role == "copy" then
+						object.BackgroundColor3 = Theme.AccentDim
+						object.TextColor3 = Theme.Text
+					elseif item.Role == "tab" or item.Role == "mode" then
+						object.BackgroundColor3 = Theme.AccentDim
+						if item.Role == "tab" then
+							local selected = (selectedPanelView == "palette" and object == panelTabRefs.palette)
+								or (selectedPanelView == "mode" and object == panelTabRefs.mode)
+							object.BackgroundTransparency = selected and 0 or 1
+							object.TextColor3 = selected and Theme.Text or Theme.TextMuted
+						end
+					elseif item.Role == "checker" then
+						object.BackgroundColor3 = Theme.TextMuted
+					end
+				end
+			end
 		end
 		repaint()
 	end))
@@ -6936,7 +7167,61 @@ return function(card, config)
 		return key
 	end
 
+	function picker:SetMode(name)
+		local valid = false
+		for _, modeName in ipairs({ "无", "彩虹", "渐变", "振荡", "锯齿", "频闪" }) do
+			if modeName == name then
+				valid = true
+				break
+			end
+		end
+		if not valid then
+			return false
+		end
+
+		self.Mode = name
+		modeClock = os.clock()
+		local currentHue, currentSaturation, currentValue = colorToHSV(getColor())
+		modeBaseHue, modeBaseSaturation, modeBaseValue = currentHue, currentSaturation, currentValue
+		if currentSaturation < 0.001 then
+			modeBaseSaturation = 1
+		end
+		if modeConnection then
+			modeConnection:Disconnect()
+			modeConnection = nil
+		end
+
+		if name ~= "无" then
+			modeConnection = game:GetService("RunService").RenderStepped:Connect(function()
+				if self.Mode == "无" then
+					return
+				end
+				local elapsed = os.clock() - modeClock
+				local animatedHue = modeBaseHue
+				local animatedAlpha = getAlpha()
+				if self.Mode == "彩虹" then
+					animatedHue = (modeBaseHue + elapsed * 0.18) % 1
+				elseif self.Mode == "渐变" then
+					local blend = (math.sin(elapsed * 2) + 1) / 2
+					animatedHue = (modeBaseHue + blend * 0.5) % 1
+				elseif self.Mode == "振荡" then
+					animatedAlpha = 0.35 + ((math.sin(elapsed * 2.5) + 1) / 2) * 0.65
+				elseif self.Mode == "锯齿" then
+					local step = math.floor(elapsed * 5) % 12
+					animatedHue = (modeBaseHue + step / 12) % 1
+				elseif self.Mode == "频闪" then
+					animatedAlpha = math.floor(elapsed * 8) % 2 == 0 and 1 or 0.2
+				end
+				local animatedColor = Color3.fromHSV(animatedHue, modeBaseSaturation, modeBaseValue)
+				state:Set(key, animatedColor, true)
+				state:Set(alphaKey, animatedAlpha, true)
+			end)
+		end
+		return true
+	end
+
 	function picker:Destroy()
+		picker:SetMode("无")
 		picker:Close()
 		if shield then
 			shield:Destroy()
@@ -10169,7 +10454,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.29.0"
+return "0.30.0"
 end
 
 return __require(1)
