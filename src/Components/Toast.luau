@@ -121,6 +121,13 @@ function Toast.Push(config)
 		Parent = card,
 	})
 
+	local header = Creator.New("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Parent = card,
+	})
 	local title = Creator.New("TextLabel", {
 		Text = config.Title or "Notice",
 		FontFace = Creator.Font(),
@@ -129,9 +136,41 @@ function Toast.Push(config)
 		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 16),
-		LayoutOrder = 1,
+		Size = UDim2.new(1, -42, 1, 0),
+		Parent = header,
+	})
+
+	local countdown = Creator.New("TextLabel", {
+		Name = "Countdown",
+		Text = "",
+		FontFace = Creator.Font(),
+		TextSize = Tokens.FontSizeSmall,
+		TextColor3 = Theme.TextMuted,
+		TextTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.fromOffset(36, 16),
+		Parent = header,
+	})
+
+	local progressTrack = Creator.New("Frame", {
+		Name = "CountdownTrack",
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = Theme.Border,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = 3,
 		Parent = card,
+	})
+	local progressFill = Creator.New("Frame", {
+		Name = "CountdownFill",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = accentColor(config.Type),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = progressTrack,
 	})
 
 	local content = Creator.New("TextLabel", {
@@ -159,6 +198,10 @@ function Toast.Push(config)
 		Accent = accent,
 		Title = title,
 		Content = content,
+		Countdown = countdown,
+		ProgressTrack = progressTrack,
+		ProgressFill = progressFill,
+		CountdownActive = false,
 		Stroke = stroke,
 		Kind = config.Type,
 		Closed = false,
@@ -171,6 +214,7 @@ function Toast.Push(config)
 			return
 		end
 		entry.Closed = true
+		entry.CountdownActive = false
 
 		-- 关键：立刻从 live 移除，不能等 0.2 秒后的销毁回调
 		-- 否则「超过上限就关最旧的」那个 while 循环永远推进不了，会卡死整个游戏
@@ -184,6 +228,9 @@ function Toast.Push(config)
 		Motion.To(accent, { BackgroundTransparency = 1 }, 0.16)
 		Motion.To(title, { TextTransparency = 1 }, 0.16)
 		Motion.To(content, { TextTransparency = 1 }, 0.16)
+		Motion.To(countdown, { TextTransparency = 1 }, 0.16)
+		Motion.To(progressTrack, { BackgroundTransparency = 1 }, 0.16)
+		Motion.To(progressFill, { BackgroundTransparency = 1 }, 0.16)
 
 		schedule(0.2, function()
 			if card and card.Parent then
@@ -216,6 +263,11 @@ function Toast.Push(config)
 	Motion.To(accent, { BackgroundTransparency = 0 }, 0.18)
 	Motion.To(title, { TextTransparency = 0 }, 0.18)
 	Motion.To(content, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
+	if duration ~= 0 then
+		Motion.To(countdown, { TextTransparency = Theme.TextMutedTransparency }, 0.18)
+		Motion.To(progressTrack, { BackgroundTransparency = Theme.BorderTransparency }, 0.18)
+		Motion.To(progressFill, { BackgroundTransparency = 0 }, 0.18)
+	end
 
 	-- 卡片高度由内容决定（强调条是固定 2px，不会再撑爆）
 	schedule(0.06, function()
@@ -230,6 +282,10 @@ function Toast.Push(config)
 	local duration = config.Duration
 	if duration == nil then
 		duration = 4
+	end
+	if duration == 0 then
+		countdown.Visible = false
+		progressTrack.Visible = false
 	end
 
 	-- 兜底：万一还有别的循环把高度撑爆，夹到 200px 并截断
@@ -247,7 +303,25 @@ function Toast.Push(config)
 	end)
 
 	if duration and duration > 0 then
-		schedule(duration, close)
+		entry.CountdownActive = true
+		local startedAt = os.clock()
+		local deadline = startedAt + duration
+		countdown.Text = string.format("%.1fs", duration)
+		progressFill.Size = UDim2.new(1, 0, 1, 0)
+		Motion.To(progressFill, { Size = UDim2.new(0, 0, 1, 0) }, duration)
+		local function updateCountdown()
+			if entry.Closed or not entry.CountdownActive then
+				return
+			end
+			local remaining = math.max(0, deadline - os.clock())
+			countdown.Text = string.format("%.1fs", remaining)
+			if remaining <= 0 then
+				close()
+				return
+			end
+			schedule(math.min(0.1, remaining), updateCountdown)
+		end
+		schedule(math.min(0.1, duration), updateCountdown)
 	end
 
 	return entry
@@ -259,6 +333,9 @@ function Toast.RefreshTheme()
 			entry.Card.BackgroundColor3 = Theme.Panel
 			entry.Title.TextColor3 = Theme.Text
 			entry.Content.TextColor3 = Theme.TextMuted
+			entry.Countdown.TextColor3 = Theme.TextMuted
+			entry.ProgressTrack.BackgroundColor3 = Theme.Border
+			entry.ProgressFill.BackgroundColor3 = accentColor(entry.Kind)
 			entry.Stroke.Color = Theme.Border
 			entry.Accent.BackgroundColor3 = accentColor(entry.Kind)
 		end

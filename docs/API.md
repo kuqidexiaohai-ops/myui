@@ -615,8 +615,8 @@ pages["配置"]:Section("配置")
 
 ### 模式名称
 
-Theme 页模式改为「蓝色 / 白色」：
-- 蓝色 = Dark（ImGui 经典蓝，背景深蓝不是纯黑）
+Theme 页模式改为「经典 / 白色」：
+- 经典 = Dark（ImGui 经典蓝，背景深蓝不是纯黑）
 - 白色 = Light（纯白）
 
 对应代码仍是 `Library:SetTheme("Dark" / "Light")`。

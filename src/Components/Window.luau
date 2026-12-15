@@ -268,13 +268,13 @@ function Window.new(config)
 		Parent = self.Root,
 	})
 	Creator.List(self.Content, Tokens.Gap)
-	-- 右下多留 8px，避免控件压在缩放把手上
+	-- 内容滚到底时也避开右下角 L 形缩放把手，留出完整的操作间距。
 	local contentPadding = Device.Padding()
 	Creator.New("UIPadding", {
 		PaddingTop = UDim.new(0, contentPadding),
-		PaddingBottom = UDim.new(0, contentPadding + 8),
+		PaddingBottom = UDim.new(0, contentPadding + 22),
 		PaddingLeft = UDim.new(0, contentPadding),
-		PaddingRight = UDim.new(0, contentPadding + 8),
+		PaddingRight = UDim.new(0, contentPadding + 18),
 		Parent = self.Content,
 	})
 

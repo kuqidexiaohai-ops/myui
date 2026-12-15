@@ -37,15 +37,15 @@ function ThemeEditor:Build(tab)
 	local themeLibrary = library.ThemeLibrary
 	local section = tab:Section("主题")
 
-	-- 模式：蓝色 = ImGui 经典深蓝底，白色 = 纯白底。
-	local MODE_LABELS = { Dark = "蓝色", Light = "白色" }
-	local LABEL_MODES = { ["蓝色"] = "Dark", ["白色"] = "Light" }
+	-- 模式：经典 = ImGui 经典深蓝底，白色 = 纯白底。
+	local MODE_LABELS = { Dark = "经典", Light = "白色" }
+	local LABEL_MODES = { ["经典"] = "Dark", ["白色"] = "Light" }
 
 	local picker
 	local mode = section:Dropdown {
 		Text = "模式",
-		Values = { "蓝色", "白色" },
-		Default = MODE_LABELS[ThemeManager.Mode()] or "蓝色",
+		Values = { "经典", "白色" },
+		Default = MODE_LABELS[ThemeManager.Mode()] or "经典",
 	}
 
 	picker = section:Colorpicker {
@@ -173,7 +173,7 @@ function ThemeEditor:Build(tab)
 			local ok, err = themeLibrary:Load(name)
 			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
 			picker:SetValue(Theme.Accent)
-			mode:SetValue(MODE_LABELS[ThemeManager.Mode()] or "蓝色")
+			mode:SetValue(MODE_LABELS[ThemeManager.Mode()] or "经典")
 			refreshStatus()
 		end,
 	}
@@ -220,8 +220,8 @@ function ThemeEditor:Build(tab)
 			themeLibrary:ClearDefault()
 			library:SetTheme("Dark")
 			picker:SetValue(Theme.Accent)
-			mode:SetValue("蓝色")
-			feedback(true, "已恢复默认（蓝色）")
+			mode:SetValue("经典")
+			feedback(true, "已恢复默认（经典）")
 		end,
 	}
 

@@ -15,7 +15,7 @@ return function(card, config)
 
 	local box = Creator.New("TextBox", {
 		Name = "Input",
-		Size = UDim2.fromOffset(160, 22),
+		Size = UDim2.new(0.48, 0, 0, 22),
 		BackgroundColor3 = Theme.AccentDim,
 		BackgroundTransparency = Theme.AccentDimTransparency,
 		BorderSizePixel = 0,
@@ -23,6 +23,7 @@ return function(card, config)
 		TextSize = Tokens.FontSizeSmall,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ClearTextOnFocus = false,
 		PlaceholderText = config.Placeholder or "…",
 		PlaceholderColor3 = Theme.TextMuted,
