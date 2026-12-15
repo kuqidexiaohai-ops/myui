@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.28.2  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-15 00:28 UTC
+    MyUI v0.28.3  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 00:30 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -10091,7 +10091,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.28.2"
+return "0.28.3"
 end
 
 return __require(1)

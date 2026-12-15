@@ -20,7 +20,13 @@ local USER = "kuqidexiaohai-ops"
 local REPO = "myui"
 local BRANCH = "main"
 
-local API_URL = ("https://api.github.com/repos/%s/%s/commits/%s"):format(USER, REPO, BRANCH)
+local function noCache(url)
+	-- 加时间戳 + 随机数，绕开执行器/CDN 对 API 与 raw 的缓存
+	return url .. (string.find(url, "?", 1, true) and "&" or "?")
+		.. "_=" .. tostring(os.time()) .. math.random(1000, 9999)
+end
+
+local API_URL = noCache(("https://api.github.com/repos/%s/%s/commits/%s"):format(USER, REPO, BRANCH))
 
 local function cdnUrl(revision)
 	return ("https://cdn.jsdelivr.net/gh/%s/%s@%s/dist/MyUI.luau"):format(USER, REPO, revision)
