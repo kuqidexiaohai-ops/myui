@@ -633,3 +633,9 @@ Theme 页模式改为「蓝色 / 白色」：
 
 Tab 现在直接支持所有 Section 方法：
 `Drag / Vector2 / Vector3 / Radio / ProgressBar / SeparatorText / SmallButton / ImageButton / Selectable / Histogram / Indent / Row`
+
+
+### 收起时标题栏样式（v0.27）
+
+点击标题栏 ▼ 收起后，标题栏变成**透明白体**（白色底 + 45% 透明度），文字和放大镜图标自动转深色；
+展开后恢复为当前主题的标题栏颜色。切换主题时也按当前状态自动应用。

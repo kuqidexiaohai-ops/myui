@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.26.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-14 23:52 UTC
+    MyUI v0.27.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 00:05 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -2522,6 +2522,12 @@ return function(window)
 		end
 	end))
 
+	-- 标题栏收起时变成白色半透明，图标颜色要跟着变深
+	function search:SetIconColor(color)
+		glassStroke.Color = color
+		handle.BackgroundColor3 = color
+	end
+
 	window.SearchUI = search
 	window._searchBox = box
 
@@ -3980,9 +3986,6 @@ function Window.new(config)
 		self.Separator.BackgroundColor3 = Theme.Separator
 		self.Separator.BackgroundTransparency = Theme.SeparatorTransparency
 
-		-- 标题栏跟主题（收起时半透明，展开时不透明）
-		self.TitleBar.BackgroundColor3 = Theme.TitleBg
-		self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
 		self.Content.ScrollBarImageColor3 = Theme.Scrollbar
 		self.Content.ScrollBarImageTransparency = Theme.ScrollbarTransparency
 
@@ -4001,9 +4004,8 @@ function Window.new(config)
 			self.TabBarLine.BackgroundTransparency = Theme.SeparatorTransparency
 		end
 
-		-- 标题栏固定用主题的标题色（不随聚焦变化）
-		self.TitleBar.BackgroundColor3 = Theme.TitleBg
-		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
+		-- 标题栏：展开时用主题色；收起时是透明白体
+		self:_applyTitleBarStyle()
 	end)
 
 	return self
@@ -4023,6 +4025,31 @@ function Window:RefreshTheme()	if self.Destroyed then
 	end
 	for _, applier in ipairs(self._themeAppliers) do
 		Safe.Call(applier)
+	end
+end
+
+-- 标题栏样式：展开 = 主题标题色；收起 = 透明白体
+function Window:_applyTitleBarStyle()
+	if self.Collapsed then
+		self.TitleBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		self.TitleBar.BackgroundTransparency = 0.45
+		self.Title.TextColor3 = Color3.fromRGB(24, 26, 30)
+		self.Title.TextTransparency = 0
+		self.CloseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
+		self.CollapseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
+		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
+			self.SearchUI:SetIconColor(Color3.fromRGB(62, 64, 70))
+		end
+	else
+		self.TitleBar.BackgroundColor3 = Theme.TitleBg
+		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
+		self.Title.TextColor3 = Theme.Text
+		self.Title.TextTransparency = Theme.TextTransparency
+		self.CloseButton.TextColor3 = Theme.TextMuted
+		self.CollapseButton.TextColor3 = Theme.TextMuted
+		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
+			self.SearchUI:SetIconColor(Theme.TextMuted)
+		end
 	end
 end
 
@@ -4046,8 +4073,6 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = false
 		self.ResizeCornerV.Visible = false
 		self.CollapseButton.Text = "▶"
-		-- 收起时标题栏半透明（颜色仍跟随主题）
-		self.TitleBar.BackgroundTransparency = 0.5
 	else
 		if self._expandedSize then
 			self.Root.Size = self._expandedSize
@@ -4059,8 +4084,10 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = true
 		self.ResizeCornerV.Visible = true
 		self.CollapseButton.Text = "▼"
-		self.TitleBar.BackgroundTransparency = Theme.TitleBgTransparency
 	end
+
+	-- 收起 = 透明白体，展开 = 主题标题色
+	self:_applyTitleBarStyle()
 end
 
 function Window:ToggleCollapsed()
@@ -4076,9 +4103,8 @@ function Window:SetFocused(focused, force)
 		self.Library:RaiseWindow(self)
 	end
 
-	-- 标题栏不再随聚焦变色，始终跟随主题（收起时半透明）
-	self.TitleBar.BackgroundColor3 = Theme.TitleBg
-	self.TitleBar.BackgroundTransparency = self.Collapsed and 0.5 or Theme.TitleBgTransparency
+	-- 标题栏始终跟随状态：展开用主题色，收起用透明白体
+	self:_applyTitleBarStyle()
 end
 
 function Window:_enableDrag()
@@ -9801,7 +9827,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.26.0"
+return "0.27.0"
 end
 
 return __require(1)

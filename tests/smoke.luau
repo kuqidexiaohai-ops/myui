@@ -956,6 +956,21 @@ check("Tab:Pages 页面切换 + 新控件快捷方法", function()
 	window:Destroy()
 end)
 
+check("收起后标题栏是透明白体", function()
+	local window = Library:Window { Title = "透明标题", Size = UDim2.fromOffset(500, 380) }
+
+	window:SetCollapsed(true)
+	local bg = window.TitleBar.BackgroundColor3
+	assert(bg.R > 0.9 and bg.G > 0.9 and bg.B > 0.9, "收起后标题栏应该是白底")
+	assert(window.TitleBar.BackgroundTransparency > 0.2, "收起后标题栏应该半透明")
+
+	window:SetCollapsed(false)
+	assert(window.TitleBar.BackgroundTransparency == Library.Theme.TitleBgTransparency, "展开后透明度没恢复")
+	assert(window.TitleBar.BackgroundColor3 == Library.Theme.TitleBg, "展开后颜色没恢复")
+
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

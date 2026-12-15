@@ -401,6 +401,12 @@ return function(window)
 		end
 	end))
 
+	-- 标题栏收起时变成白色半透明，图标颜色要跟着变深
+	function search:SetIconColor(color)
+		glassStroke.Color = color
+		handle.BackgroundColor3 = color
+	end
+
 	window.SearchUI = search
 	window._searchBox = box
 

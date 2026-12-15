@@ -325,27 +325,7 @@ local settingsPages = Settings:Pages {
 }
 
 -- ---------- 主题页 ----------
-Library.ThemeEditor:Build(settingsPages["主题"])
-
-local Appearance = settingsPages["主题"]:Section("窗口")
-
-Appearance:Input {
-	Name = "ui.title",
-	Text = "Window Title",
-	Default = Window.Title.Text,
-	Finished = true,
-	Callback = function(value)
-		Window.Title.Text = value
-	end,
-}
-
-Appearance:Button {
-	Text = "弹一个错误回调（测试保护）",
-	Callback = function()
-		error("这是一次故意触发的回调错误")
-	end,
-}
-
+-- 「界面」放最上面，只保留绑定
 local Interface = settingsPages["主题"]:Section("界面")
 
 Interface:Keybind {
@@ -360,19 +340,8 @@ Interface:Keybind {
 	end,
 }
 
-Interface:Button {
-	Text = "收起 / 展开窗口",
-	Callback = function()
-		Window:ToggleCollapsed()
-	end,
-}
-
-Interface:Button {
-	Text = "隐藏界面（按 RightControl 恢复）",
-	Callback = function()
-		Library:SetUIVisible(false)
-	end,
-}
+-- 主题 / 主题文件（ThemeEditor 会依次建两个 Section）
+Library.ThemeEditor:Build(settingsPages["主题"])
 
 -- ---------- 配置页 ----------
 Library.SaveManager:SetFolder("MyUI/configs")
