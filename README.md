@@ -1,4 +1,4 @@
-# MyUI v0.24
+# MyUI v0.28
 
 A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零依赖
 
@@ -11,7 +11,7 @@ A 风格（Iris 工具风）Roblox UI 库 · 单文件 loadstring 注入 · 零�
 
 | 项 | 值 |
 |---|---|
-| 产物 | `dist/MyUI.luau`，**235.1 KB**，单文件 |
+| 产物 | `dist/MyUI.luau`，**249.5 KB**，单文件 |
 | 模块 | 50 个（`src/` 下，可读可改） |
 | 风格 | 0 圆角 / 1px 描边 / 等宽字体 / 深色 / 高密度 |
 | 控件 | Toggle、Slider、**Drag**、**Vector2/3**、**Radio**、**Selectable**、**Colorpicker（带透明度）**、Dropdown、Button、**SmallButton**、**ImageButton**、Input、Keybind、Paragraph、Divider、**SeparatorText**、**ProgressBar**、**Histogram**、Image、Table、Tree、Plot |
