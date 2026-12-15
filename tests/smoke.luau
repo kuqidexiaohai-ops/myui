@@ -971,8 +971,10 @@ check("收起后标题栏是透明白体", function()
 	local bg = window.TitleBar.BackgroundColor3
 	assert(bg.R > 0.9 and bg.G > 0.9 and bg.B > 0.9, "收起后标题栏应该是白底")
 	assert(window.TitleBar.BackgroundTransparency > 0.2, "收起后标题栏应该半透明")
+	assert(window.Backdrop.Visible == false, "收起后窗口底应该隐藏（否则会挡住透明标题栏）")
 
 	window:SetCollapsed(false)
+	assert(window.Backdrop.Visible == true, "展开后窗口底应该恢复")
 	assert(window.TitleBar.BackgroundTransparency == Library.Theme.TitleBgTransparency, "展开后透明度没恢复")
 	assert(window.TitleBar.BackgroundColor3 == Library.Theme.TitleBg, "展开后颜色没恢复")
 

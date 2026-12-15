@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.28.1  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-15 00:24 UTC
+    MyUI v0.28.2  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 00:28 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -4292,9 +4292,9 @@ end
 -- 标题栏样式：展开 = 主题标题色；收起 = 透明白体
 function Window:_applyTitleBarStyle()
 	if self.Collapsed then
-		-- 收起：近乎全透明的白色玻璃层（10% 白），白字 + 深色描边保证可读
+		-- 收起：标题栏完全透明（窗口底已隐藏），白字 + 深色描边保证可读
 		self.TitleBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		self.TitleBar.BackgroundTransparency = 0.9
+		self.TitleBar.BackgroundTransparency = 1
 		self.Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 		self.Title.TextTransparency = 0
 		self.CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -4341,7 +4341,10 @@ function Window:SetCollapsed(value, force)
 		self.ResizeCornerH.Visible = false
 		self.ResizeCornerV.Visible = false
 		self.CollapseButton.Text = "▶"
+		-- 收起时把窗口底整体藏掉，只留透明标题栏 → 直接看到游戏画面
+		self.Backdrop.Visible = false
 	else
+		self.Backdrop.Visible = true
 		if self._expandedSize then
 			self.Root.Size = self._expandedSize
 		end
@@ -10088,7 +10091,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.28.1"
+return "0.28.2"
 end
 
 return __require(1)
