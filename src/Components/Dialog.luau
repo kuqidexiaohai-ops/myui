@@ -35,10 +35,14 @@ return function(window)
 		Visible = false,
 		Active = true,
 		ZIndex = 60,
-		Parent = window.Root,
+		-- 挂在 ScreenGui 上而不是窗口 Root：
+		-- 窗口收起时 Root 只剩标题栏高度，弹窗会被挤到标题栏那一小块区域里
+		Parent = window.Gui,
 	})
 
 	local active = nil
+
+	DialogHost.Layer = layer
 
 	local function closeCurrent()
 		if active then

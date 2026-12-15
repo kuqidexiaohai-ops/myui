@@ -1021,6 +1021,19 @@ check("配置会记住并恢复主题", function()
 	Library:SetTheme("Dark")
 end)
 
+check("收起时弹窗仍然居中（不被压扁到标题栏）", function()
+	local window = Library:Window { Title = "DialogCollapsed", Size = UDim2.fromOffset(520, 400) }
+	window:SetCollapsed(true)
+	assert(window.DialogHost.Layer.Parent == window.Gui, "弹窗层应该挂在 ScreenGui 上，而不是窗口 Root")
+	assert(window.DialogHost.Layer.Size.X.Scale == 1 and window.DialogHost.Layer.Size.Y.Scale == 1, "弹窗层应铺满屏幕")
+
+	local dialog = window:Dialog { Title = "关闭界面", Content = "确定吗？", Buttons = { { Title = "确定" }, { Title = "取消" } } }
+	assert(dialog.Closed == false, "弹窗没打开")
+	dialog:Close()
+	assert(dialog.Closed == true, "弹窗没关闭")
+	window:Destroy()
+end)
+
 check("重复加载（热重载）", function()
 	local second = loadBundle()
 	assert(type(second) == "table")

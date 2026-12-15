@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.28.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-15 00:15 UTC
+    MyUI v0.28.1  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 00:24 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -2152,10 +2152,14 @@ return function(window)
 		Visible = false,
 		Active = true,
 		ZIndex = 60,
-		Parent = window.Root,
+		-- 挂在 ScreenGui 上而不是窗口 Root：
+		-- 窗口收起时 Root 只剩标题栏高度，弹窗会被挤到标题栏那一小块区域里
+		Parent = window.Gui,
 	})
 
 	local active = nil
+
+	DialogHost.Layer = layer
 
 	local function closeCurrent()
 		if active then
@@ -4012,6 +4016,26 @@ function Window.new(config)
 		}
 	end)
 
+	-- 标题栏文字描边：收起（透明）时白字配深色描边，保证在任何背景上都看得清
+	self.TitleStroke = Creator.New("UIStroke", {
+		Thickness = 1,
+		Color = Color3.fromRGB(0, 0, 0),
+		Transparency = 1,
+		Parent = self.Title,
+	})
+	self.CollapseStroke = Creator.New("UIStroke", {
+		Thickness = 1,
+		Color = Color3.fromRGB(0, 0, 0),
+		Transparency = 1,
+		Parent = self.CollapseButton,
+	})
+	self.CloseStroke = Creator.New("UIStroke", {
+		Thickness = 1,
+		Color = Color3.fromRGB(0, 0, 0),
+		Transparency = 1,
+		Parent = self.CloseButton,
+	})
+
 	-- 手机端：没有键盘，给一个"−"用来隐藏
 	if Device.IsMobile() then
 		self.HideButton = Creator.New("TextButton", {
@@ -4268,13 +4292,16 @@ end
 -- 标题栏样式：展开 = 主题标题色；收起 = 透明白体
 function Window:_applyTitleBarStyle()
 	if self.Collapsed then
-		-- 收起：透明白体（更透明一些，白色文字/图标）
+		-- 收起：近乎全透明的白色玻璃层（10% 白），白字 + 深色描边保证可读
 		self.TitleBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		self.TitleBar.BackgroundTransparency = 0.78
+		self.TitleBar.BackgroundTransparency = 0.9
 		self.Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 		self.Title.TextTransparency = 0
 		self.CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 		self.CollapseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		self.TitleStroke.Transparency = 0.35
+		self.CloseStroke.Transparency = 0.35
+		self.CollapseStroke.Transparency = 0.35
 		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
 			self.SearchUI:SetIconColor(Color3.fromRGB(255, 255, 255))
 		end
@@ -4285,6 +4312,9 @@ function Window:_applyTitleBarStyle()
 		self.Title.TextTransparency = Theme.TextTransparency
 		self.CloseButton.TextColor3 = Theme.TextMuted
 		self.CollapseButton.TextColor3 = Theme.TextMuted
+		self.TitleStroke.Transparency = 1
+		self.CloseStroke.Transparency = 1
+		self.CollapseStroke.Transparency = 1
 		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
 			self.SearchUI:SetIconColor(Theme.TextMuted)
 		end
@@ -10058,7 +10088,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.28.0"
+return "0.28.1"
 end
 
 return __require(1)
