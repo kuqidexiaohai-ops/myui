@@ -1,58 +1,50 @@
 --!nocheck
--- 深色主题（ImGui 经典蓝，全不透明）
--- 背景是深蓝而不是纯黑；标题栏/按钮/选区都用 ImGui 经典的蓝色系。
+-- 深色主题（由主题色推导出来的蓝底，不再写死"经典 ImGui"配色）
+-- 数值 = ThemeFactory.Build(Color3.fromRGB(86, 156, 255), "Dark") 的结果，
+-- 也就是「模式 = 蓝色」时，主题色为默认蓝时推导出来的整套颜色。
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
 
 return {
-	-- 窗口（ImGui 经典深蓝）
-	Bg = Color3.fromRGB(22, 33, 48),
+	Bg = Color3.fromRGB(31, 38, 48),
 	BgTransparency = 0,
-	Border = Color3.fromRGB(78, 108, 146),
+	Border = Color3.fromRGB(76, 81, 90),
 	BorderTransparency = 0,
 
-	-- 标题栏（不随聚焦变色，只跟主题）
-	TitleBg = Color3.fromRGB(41, 74, 122),
+	TitleBg = Color3.fromRGB(52, 83, 127),
 	TitleBgTransparency = 0,
-	TitleBgActive = Color3.fromRGB(49, 88, 143),
+	TitleBgActive = Color3.fromRGB(57, 95, 148),
 	TitleBgActiveTransparency = 0,
 
-	-- 浮层（下拉 / 取色器 / 搜索结果）
-	Panel = Color3.fromRGB(28, 42, 60),
+	Panel = Color3.fromRGB(36, 50, 69),
 	PanelTransparency = 0,
 
-	-- 文字
-	Text = Color3.fromRGB(236, 240, 246),
+	Text = Color3.fromRGB(242, 244, 248),
 	TextTransparency = 0,
-	TextMuted = Color3.fromRGB(150, 166, 186),
+	TextMuted = Color3.fromRGB(150, 156, 166),
 	TextMutedTransparency = 0,
 
-	-- 强调色
 	Accent = Color3.fromRGB(86, 156, 255),
 	AccentTransparency = 0,
-	AccentDim = Color3.fromRGB(38, 62, 96),
+	AccentDim = Color3.fromRGB(44, 66, 98),
 	AccentDimTransparency = 0,
 
-	-- 行
-	RowHover = Color3.fromRGB(30, 48, 72),
+	RowHover = Color3.fromRGB(39, 55, 77),
 	RowHoverTransparency = 0,
-	RowPress = Color3.fromRGB(26, 42, 64),
+	RowPress = Color3.fromRGB(47, 73, 110),
 	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
 
-	-- 按钮 / 悬停（实色）
-	ButtonHover = Color3.fromRGB(52, 84, 128),
-	TabHover = Color3.fromRGB(38, 60, 90),
+	ButtonHover = Color3.fromRGB(61, 103, 162),
+	TabHover = Color3.fromRGB(44, 66, 98),
 
-	-- Tab
-	Tab = Color3.fromRGB(30, 48, 74),
+	Tab = Color3.fromRGB(39, 55, 77),
 	TabTransparency = 0,
-	TabActive = Color3.fromRGB(58, 104, 163),
+	TabActive = Color3.fromRGB(54, 88, 135),
 	TabActiveTransparency = 0,
 	TabHoverTransparency = 0,
 
-	-- 分隔线 / 滚动条
-	Separator = Color3.fromRGB(56, 80, 110),
+	Separator = Color3.fromRGB(71, 77, 86),
 	SeparatorTransparency = 0,
-	Scrollbar = Color3.fromRGB(84, 114, 150),
+	Scrollbar = Color3.fromRGB(94, 99, 106),
 	ScrollbarTransparency = 0,
 }

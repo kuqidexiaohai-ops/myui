@@ -310,16 +310,20 @@ end)
 check("主题热切换", function()
 	local window = Library:Window { Title = "ThemeTest", Size = UDim2.fromOffset(400, 300) }
 	local darkText = Library.Theme.Text
+	local darkR, darkG, darkB = darkText.R, darkText.G, darkText.B
 
 	local ok, err = Library:SetTheme("Light")
 	assert(ok, "切换失败: " .. tostring(err))
 	assert(Library:GetTheme() == "Light")
-	assert(Library.Theme.Text ~= darkText, "调色板没变")
+	assert(Library.Theme.Text ~= darkText or Library.Theme.Text.R ~= darkR, "调色板没变")
 	assert(window.Title.TextColor3 == Library.Theme.Text, "窗口标题没重新应用主题")
 	assert(#Library:Themes() == 2, "主题数量不对")
 
 	assert(Library:SetTheme("Dark"), "切回失败")
-	assert(Library.Theme.Text == darkText, "没切回深色")
+	assert(
+		Library.Theme.Text.R == darkR and Library.Theme.Text.G == darkG and Library.Theme.Text.B == darkB,
+		"没切回深色"
+	)
 	window:Destroy()
 end)
 
@@ -632,13 +636,17 @@ end)
 check("一个颜色改全局", function()
 	local window = Library:Window { Title = "ColorGlobal", Size = UDim2.fromOffset(520, 400) }
 	local before = Library.Theme.Accent
+	local beforeR, beforeG, beforeB = before.R, before.G, before.B
 
 	assert(Library:ApplyBaseColor(Color3.fromRGB(255, 0, 0)), "应用失败")
 	assert(Library.Theme.Accent.R > 0.9, "强调色没跟着变")
 	assert(Library.Theme.Bg.R > Library.Theme.Bg.B, "背景没跟着色相走")
 
 	Library:SetTheme("Dark")
-	assert(Library.Theme.Accent == before, "还原预设失败")
+	assert(
+		Library.Theme.Accent.R == beforeR and Library.Theme.Accent.G == beforeG and Library.Theme.Accent.B == beforeB,
+		"还原预设失败"
+	)
 	window:Destroy()
 end)
 
@@ -969,6 +977,48 @@ check("收起后标题栏是透明白体", function()
 	assert(window.TitleBar.BackgroundColor3 == Library.Theme.TitleBg, "展开后颜色没恢复")
 
 	window:Destroy()
+end)
+
+check("主题分享码：导出 / 解析 / 导入", function()
+	local themeLibrary = Library.ThemeLibrary
+
+	Library:ApplyBaseColor(Color3.fromRGB(120, 200, 90), "Dark")
+	assert(themeLibrary:Save("ShareSource"), "保存失败")
+
+	local code = themeLibrary:Export("ShareSource")
+	assert(type(code) == "string" and string.sub(code, 1, 11) == "MYUI-THEME:", "导出格式不对")
+
+	local palette = themeLibrary:DecodePalette(code)
+	assert(palette ~= nil and palette.Accent ~= nil, "分享码解析失败")
+
+	assert(themeLibrary:Import(code, "ShareTarget"), "导入失败")
+	assert(themeLibrary:Exists("ShareTarget"), "导入后文件不存在")
+	assert(Library:GetTheme() == "ShareTarget", "导入后没切换到新主题")
+
+	themeLibrary:Delete("ShareSource")
+	themeLibrary:Delete("ShareTarget")
+	Library:SetTheme("Dark")
+end)
+
+check("配置会记住并恢复主题", function()
+	local save = Library.SaveManager
+	save:SetFolder("MyUI/theme-test")
+
+	Library:ApplyBaseColor(Color3.fromRGB(30, 160, 90), "Dark")
+	local savedAccent = Library.Theme.Accent
+	local savedR, savedG, savedB = savedAccent.R, savedAccent.G, savedAccent.B
+
+	assert(save:Save("theme-cfg"), "保存失败")
+
+	Library:ApplyBaseColor(Color3.fromRGB(80, 140, 255), "Dark")
+	assert(save:Load("theme-cfg"), "读取失败")
+	assert(
+		Library.Theme.Accent.R == savedR and Library.Theme.Accent.G == savedG and Library.Theme.Accent.B == savedB,
+		"配置里的主题没有恢复"
+	)
+
+	save:Delete("theme-cfg")
+	Library:SetTheme("Dark")
 end)
 
 check("重复加载（热重载）", function()

@@ -1,7 +1,7 @@
 --!nocheck
 --[[
-    MyUI v0.27.0  |  A 风格（Iris 工具风）
-    构建时间: 2026-12-15 00:05 UTC
+    MyUI v0.28.0  |  A 风格（Iris 工具风）
+    构建时间: 2026-12-15 00:15 UTC
     模块数量: 50
     由 build/bundle.py 生成，请勿手工修改（改 src/）
 ]]
@@ -431,6 +431,59 @@ function SaveManager:EnsureFolder()
 	pcall(self.MakeFolder, self.Folder)
 end
 
+function SaveManager:_captureTheme()
+	local library = self.Library
+	if not library or type(library.GetTheme) ~= "function" or type(library.Theme) ~= "table" then
+		return nil
+	end
+
+	local palette = {}
+	for key, value in pairs(library.Theme) do
+		palette[key] = value
+	end
+
+	return {
+		name = library:GetTheme(),
+		palette = palette,
+	}
+end
+
+function SaveManager:_applyTheme(data)
+	if type(data) ~= "table" then
+		return false
+	end
+	local library = self.Library
+	if not library then
+		return false
+	end
+
+	-- 优先用配置里保存的完整配色（自定义改色也能还原）。
+	-- 直接写进当前调色板再刷新，**不注册新主题名**，避免主题列表被污染。
+	if type(data.palette) == "table" and type(library.Theme) == "table" then
+		local target = library.Theme
+		for key, value in pairs(data.palette) do
+			target[key] = value
+		end
+		if type(library.RefreshTheme) == "function" then
+			library:RefreshTheme()
+		end
+		return true
+	end
+
+	if type(data.name) == "string" then
+		if library.Themes and table.find(library:Themes(), data.name) then
+			library:SetTheme(data.name)
+			return true
+		end
+		if library.ThemeLibrary and library.ThemeLibrary.Exists and library.ThemeLibrary:Exists(data.name) then
+			library.ThemeLibrary:Load(data.name)
+			return true
+		end
+	end
+
+	return false
+end
+
 function SaveManager:_captureUI()
 	local window = self.Library.Windows and self.Library.Windows[1]
 	if not window or type(window.GetGeometry) ~= "function" then
@@ -472,6 +525,7 @@ function SaveManager:Save(name)
 		saved = os.time(),
 		values = values,
 		ui = self:_captureUI(),
+		theme = self:_captureTheme(),
 	}
 
 	local encoded, encodeError = Serializer.Encode(payload)
@@ -519,6 +573,9 @@ function SaveManager:Load(name)
 
 	-- 窗口位置/尺寸（旧存档没有这个字段就跳过）
 	self:_applyUI(data.ui)
+
+	-- 配置里记住的主题（旧存档没有就跳过）
+	self:_applyTheme(data.theme)
 
 	return true
 end
@@ -827,6 +884,7 @@ __M[3] = function() --[[ Addons/ThemeEditor ]]
 
 local Theme = __require(46)
 local ThemeManager = __require(25)
+local Env = __require(17)
 
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
@@ -877,8 +935,7 @@ function ThemeEditor:Build(tab)
 		if not name then
 			return
 		end
-		library:SetTheme(name)
-		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
+		-- 用当前主题色重新推导底/全配色（换模式 = 换深浅，不换色相）
 		library:ApplyBaseColor(picker:GetValue(), name)
 		picker:SetValue(Theme.Accent)
 	end)
@@ -988,7 +1045,7 @@ function ThemeEditor:Build(tab)
 			local ok, err = themeLibrary:Load(name)
 			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
 			picker:SetValue(Theme.Accent)
-			mode:SetValue(ThemeManager.Mode())
+			mode:SetValue(MODE_LABELS[ThemeManager.Mode()] or "蓝色")
 			refreshStatus()
 		end,
 	}
@@ -1035,8 +1092,39 @@ function ThemeEditor:Build(tab)
 			themeLibrary:ClearDefault()
 			library:SetTheme("Dark")
 			picker:SetValue(Theme.Accent)
-			mode:SetValue("Dark")
-			feedback(true, "已恢复默认（Dark）")
+			mode:SetValue("蓝色")
+			feedback(true, "已恢复默认（蓝色）")
+		end,
+	}
+
+	-- ===== 主题分享 =====
+	local shareInput = themeSection:Input {
+		Text = "分享码",
+		Default = "",
+		Placeholder = "MYUI-THEME:...",
+	}
+
+	themeSection:Button {
+		Text = "导出主题（复制到剪贴板）",
+		Callback = function()
+			local code = themeLibrary:Export()
+			local setclipboard = Env.Global("setclipboard") or Env.Global("toclipboard")
+			if type(setclipboard) == "function" then
+				pcall(setclipboard, code)
+			end
+			print("[MyUI] 主题分享码：" .. code)
+			feedback(true, "分享码已复制，也打印在控制台")
+		end,
+	}
+
+	themeSection:Button {
+		Text = "导入主题",
+		Callback = function()
+			local code = shareInput:GetValue()
+			local name = targetName()
+			local ok, err = themeLibrary:Import(code, name)
+			feedback(ok, ok and ("已导入: " .. tostring(name)) or ("导入失败: " .. tostring(err)))
+			refresh()
 		end,
 	}
 
@@ -1070,6 +1158,28 @@ local Serializer = __require(22)
 
 local ThemeLibrary = {}
 ThemeLibrary.__index = ThemeLibrary
+
+local SHARE_PREFIX = "MYUI-THEME:"
+
+local function toHex(color)
+	local r = math.floor((color.R or 0) * 255 + 0.5)
+	local g = math.floor((color.G or 0) * 255 + 0.5)
+	local b = math.floor((color.B or 0) * 255 + 0.5)
+	return string.format("%02X%02X%02X", r, g, b)
+end
+
+local function fromHex(hex)
+	if type(hex) ~= "string" or #hex ~= 6 then
+		return nil
+	end
+	local r = tonumber(string.sub(hex, 1, 2), 16)
+	local g = tonumber(string.sub(hex, 3, 4), 16)
+	local b = tonumber(string.sub(hex, 5, 6), 16)
+	if not r or not g or not b then
+		return nil
+	end
+	return Color3.fromRGB(r, g, b)
+end
 
 -- 执行器的 listfiles 可能返回 "MyUI/themes/x.luau"、也可能返回完整
 -- "C:\...\workspace\MyUI\themes\x.luau"，所以两种分隔符都要处理。
@@ -1259,6 +1369,25 @@ function ThemeLibrary:Save(name)
 		palette[key] = value
 	end
 
+	return self:SavePalette(name, palette)
+end
+
+-- 把任意一份调色板写成主题文件（不改变当前主题）
+function ThemeLibrary:SavePalette(name, palette)
+	self:_resolve()
+	if not self.HasFilesystem then
+		return false, "执行器缺少 writefile / readfile，无法保存主题"
+	end
+	name = cleanName(name)
+	if name == "" then
+		return false, "主题名不能为空"
+	end
+	if type(palette) ~= "table" then
+		return false, "调色板为空"
+	end
+
+	self:EnsureFolder()
+
 	local encoded, encodeError = Serializer.Encode({
 		version = self.Library.Version,
 		saved = os.time(),
@@ -1274,6 +1403,101 @@ function ThemeLibrary:Save(name)
 	end
 
 	return true
+end
+
+-- 分享码：MYUI-THEME:Bg=1F2630;Accent=569CFF;...
+function ThemeLibrary:EncodePalette(palette)
+	local keys = {}
+	for key in pairs(palette) do
+		keys[#keys + 1] = key
+	end
+	table.sort(keys)
+
+	local parts = {}
+	for _, key in ipairs(keys) do
+		local value = palette[key]
+		if type(value) == "table" and value.R ~= nil then
+			parts[#parts + 1] = key .. "=" .. toHex(value)
+		elseif type(value) == "number" then
+			parts[#parts + 1] = key .. "=" .. tostring(value)
+		end
+	end
+	return SHARE_PREFIX .. table.concat(parts, ";")
+end
+
+function ThemeLibrary:DecodePalette(text)
+	if type(text) ~= "string" then
+		return nil
+	end
+	text = string.match(text, "^%s*(.-)%s*$") or text
+	if string.sub(text, 1, #SHARE_PREFIX) ~= SHARE_PREFIX then
+		return nil
+	end
+
+	local palette = {}
+	local count = 0
+	for part in string.gmatch(string.sub(text, #SHARE_PREFIX + 1), "[^;]+") do
+		local key, value = string.match(part, "^([^=]+)=(.*)$")
+		if key and value then
+			local color = fromHex(value)
+			if color then
+				palette[key] = color
+				count = count + 1
+			else
+				local number = tonumber(value)
+				if number then
+					palette[key] = number
+					count = count + 1
+				end
+			end
+		end
+	end
+
+	if count == 0 then
+		return nil
+	end
+	return palette
+end
+
+-- 导出：不给名字就导当前主题，给名字就导磁盘上的那个
+function ThemeLibrary:Export(name)
+	local palette = nil
+	if type(name) == "string" and name ~= "" and self:Exists(name) then
+		local ok, content = pcall(self.ReadFile, self:GetPath(cleanName(name)))
+		if ok and type(content) == "string" then
+			local data = Serializer.Decode(content)
+			if data and type(data.palette) == "table" then
+				palette = data.palette
+			end
+		end
+	end
+	if not palette then
+		palette = {}
+		for key, value in pairs(self.Library.Theme) do
+			palette[key] = value
+		end
+	end
+	return self:EncodePalette(palette)
+end
+
+-- 导入：解析分享码 → 存成主题文件 → 注册并应用
+function ThemeLibrary:Import(text, name)
+	local palette = self:DecodePalette(text)
+	if not palette then
+		return false, "分享码格式不正确（应以 MYUI-THEME: 开头）"
+	end
+	name = cleanName(name)
+	if name == "" then
+		name = "Shared"
+	end
+
+	local ok, err = self:SavePalette(name, palette)
+	if not ok then
+		return false, err
+	end
+
+	self.Library:RegisterTheme(name, palette)
+	return self.Library:SetTheme(name)
 end
 
 function ThemeLibrary:Load(name)
@@ -2151,9 +2375,9 @@ return function(window)
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(24, Tokens.TitleHeight),
+		Size = UDim2.fromOffset(30, Tokens.TitleHeight),
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -32, 0, 0),
+		Position = UDim2.new(1, -38, 0, 0),
 		ZIndex = 6,
 		Parent = window.TitleBar,
 	})
@@ -3772,7 +3996,20 @@ function Window.new(config)
 		Motion.Set(self.CloseButton, { TextColor3 = Theme.TextMuted })
 	end)
 	self._reg:Connect(self.CloseButton.MouseButton1Click, function()
-		self:Destroy()
+		local window = self
+		window:Dialog {
+			Title = "关闭界面",
+			Content = "确定要关闭这个界面吗？关闭后需要重新注入才能打开。",
+			Buttons = {
+				{
+					Title = "确定",
+					Callback = function()
+						window:Destroy()
+					end,
+				},
+				{ Title = "取消" },
+			},
+		}
 	end)
 
 	-- 手机端：没有键盘，给一个"−"用来隐藏
@@ -4031,14 +4268,15 @@ end
 -- 标题栏样式：展开 = 主题标题色；收起 = 透明白体
 function Window:_applyTitleBarStyle()
 	if self.Collapsed then
+		-- 收起：透明白体（更透明一些，白色文字/图标）
 		self.TitleBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		self.TitleBar.BackgroundTransparency = 0.45
-		self.Title.TextColor3 = Color3.fromRGB(24, 26, 30)
+		self.TitleBar.BackgroundTransparency = 0.78
+		self.Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 		self.Title.TextTransparency = 0
-		self.CloseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
-		self.CollapseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
+		self.CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		self.CollapseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
-			self.SearchUI:SetIconColor(Color3.fromRGB(62, 64, 70))
+			self.SearchUI:SetIconColor(Color3.fromRGB(255, 255, 255))
 		end
 	else
 		self.TitleBar.BackgroundColor3 = Theme.TitleBg
@@ -5615,7 +5853,8 @@ function ThemeFactory.Build(baseColor, mode)
 	end
 
 	-- ===== 深色模式 =====
-	local bg = shade(0.05, 0.35)
+	-- 底色直接取自主题色（降低明度/饱和度），所以选蓝色就是蓝底、选紫色就是紫底
+	local bg = shade(0.19, 0.55)
 	local accent = Color3.fromHSV(hue, clamp(saturation, 0.35, 1), clamp(v, 0.5, 1))
 
 	return {
@@ -5624,12 +5863,12 @@ function ThemeFactory.Build(baseColor, mode)
 		Border = mix(bg, white, 0.20),
 		BorderTransparency = 0,
 
-		TitleBg = mix(bg, accent, 0.12),
+		TitleBg = mix(bg, accent, 0.38),
 		TitleBgTransparency = 0,
-		TitleBgActive = mix(bg, accent, 0.22),
+		TitleBgActive = mix(bg, accent, 0.48),
 		TitleBgActiveTransparency = 0,
 
-		Panel = mix(bg, accent, 0.06),
+		Panel = mix(bg, accent, 0.10),
 		PanelTransparency = 0,
 
 		Text = Color3.fromRGB(242, 244, 248),
@@ -5652,7 +5891,7 @@ function ThemeFactory.Build(baseColor, mode)
 		TabHover = mix(bg, accent, 0.24),
 		Tab = mix(bg, accent, 0.14),
 		TabTransparency = 0,
-		TabActive = mix(bg, accent, 0.38),
+		TabActive = mix(bg, accent, 0.42),
 		TabActiveTransparency = 0,
 		TabHoverTransparency = 0,
 
@@ -9676,61 +9915,53 @@ end
 
 __M[47] = function() --[[ Themes/Dark ]]
 --!nocheck
--- 深色主题（ImGui 经典蓝，全不透明）
--- 背景是深蓝而不是纯黑；标题栏/按钮/选区都用 ImGui 经典的蓝色系。
+-- 深色主题（由主题色推导出来的蓝底，不再写死"经典 ImGui"配色）
+-- 数值 = ThemeFactory.Build(Color3.fromRGB(86, 156, 255), "Dark") 的结果，
+-- 也就是「模式 = 蓝色」时，主题色为默认蓝时推导出来的整套颜色。
 -- 只放颜色，不放逻辑；改配色改这里，或者用 Library:RegisterTheme 自己加一套。
 
 return {
-	-- 窗口（ImGui 经典深蓝）
-	Bg = Color3.fromRGB(22, 33, 48),
+	Bg = Color3.fromRGB(31, 38, 48),
 	BgTransparency = 0,
-	Border = Color3.fromRGB(78, 108, 146),
+	Border = Color3.fromRGB(76, 81, 90),
 	BorderTransparency = 0,
 
-	-- 标题栏（不随聚焦变色，只跟主题）
-	TitleBg = Color3.fromRGB(41, 74, 122),
+	TitleBg = Color3.fromRGB(52, 83, 127),
 	TitleBgTransparency = 0,
-	TitleBgActive = Color3.fromRGB(49, 88, 143),
+	TitleBgActive = Color3.fromRGB(57, 95, 148),
 	TitleBgActiveTransparency = 0,
 
-	-- 浮层（下拉 / 取色器 / 搜索结果）
-	Panel = Color3.fromRGB(28, 42, 60),
+	Panel = Color3.fromRGB(36, 50, 69),
 	PanelTransparency = 0,
 
-	-- 文字
-	Text = Color3.fromRGB(236, 240, 246),
+	Text = Color3.fromRGB(242, 244, 248),
 	TextTransparency = 0,
-	TextMuted = Color3.fromRGB(150, 166, 186),
+	TextMuted = Color3.fromRGB(150, 156, 166),
 	TextMutedTransparency = 0,
 
-	-- 强调色
 	Accent = Color3.fromRGB(86, 156, 255),
 	AccentTransparency = 0,
-	AccentDim = Color3.fromRGB(38, 62, 96),
+	AccentDim = Color3.fromRGB(44, 66, 98),
 	AccentDimTransparency = 0,
 
-	-- 行
-	RowHover = Color3.fromRGB(30, 48, 72),
+	RowHover = Color3.fromRGB(39, 55, 77),
 	RowHoverTransparency = 0,
-	RowPress = Color3.fromRGB(26, 42, 64),
+	RowPress = Color3.fromRGB(47, 73, 110),
 	RowPressTransparency = 0,
 	RowSelectedTransparency = 0,
 
-	-- 按钮 / 悬停（实色）
-	ButtonHover = Color3.fromRGB(52, 84, 128),
-	TabHover = Color3.fromRGB(38, 60, 90),
+	ButtonHover = Color3.fromRGB(61, 103, 162),
+	TabHover = Color3.fromRGB(44, 66, 98),
 
-	-- Tab
-	Tab = Color3.fromRGB(30, 48, 74),
+	Tab = Color3.fromRGB(39, 55, 77),
 	TabTransparency = 0,
-	TabActive = Color3.fromRGB(58, 104, 163),
+	TabActive = Color3.fromRGB(54, 88, 135),
 	TabActiveTransparency = 0,
 	TabHoverTransparency = 0,
 
-	-- 分隔线 / 滚动条
-	Separator = Color3.fromRGB(56, 80, 110),
+	Separator = Color3.fromRGB(71, 77, 86),
 	SeparatorTransparency = 0,
-	Scrollbar = Color3.fromRGB(84, 114, 150),
+	Scrollbar = Color3.fromRGB(94, 99, 106),
 	ScrollbarTransparency = 0,
 }
 end
@@ -9827,7 +10058,7 @@ end
 __M[50] = function() --[[ Version ]]
 --!nocheck
 -- 唯一版本号来源：改这里，打包器会自动写进产物头部
-return "0.27.0"
+return "0.28.0"
 end
 
 return __require(1)

@@ -145,7 +145,20 @@ function Window.new(config)
 		Motion.Set(self.CloseButton, { TextColor3 = Theme.TextMuted })
 	end)
 	self._reg:Connect(self.CloseButton.MouseButton1Click, function()
-		self:Destroy()
+		local window = self
+		window:Dialog {
+			Title = "关闭界面",
+			Content = "确定要关闭这个界面吗？关闭后需要重新注入才能打开。",
+			Buttons = {
+				{
+					Title = "确定",
+					Callback = function()
+						window:Destroy()
+					end,
+				},
+				{ Title = "取消" },
+			},
+		}
 	end)
 
 	-- 手机端：没有键盘，给一个"−"用来隐藏
@@ -404,14 +417,15 @@ end
 -- 标题栏样式：展开 = 主题标题色；收起 = 透明白体
 function Window:_applyTitleBarStyle()
 	if self.Collapsed then
+		-- 收起：透明白体（更透明一些，白色文字/图标）
 		self.TitleBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		self.TitleBar.BackgroundTransparency = 0.45
-		self.Title.TextColor3 = Color3.fromRGB(24, 26, 30)
+		self.TitleBar.BackgroundTransparency = 0.78
+		self.Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 		self.Title.TextTransparency = 0
-		self.CloseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
-		self.CollapseButton.TextColor3 = Color3.fromRGB(62, 64, 70)
+		self.CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		self.CollapseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 		if self.SearchUI and type(self.SearchUI.SetIconColor) == "function" then
-			self.SearchUI:SetIconColor(Color3.fromRGB(62, 64, 70))
+			self.SearchUI:SetIconColor(Color3.fromRGB(255, 255, 255))
 		end
 	else
 		self.TitleBar.BackgroundColor3 = Theme.TitleBg

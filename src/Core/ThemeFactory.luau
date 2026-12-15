@@ -110,7 +110,8 @@ function ThemeFactory.Build(baseColor, mode)
 	end
 
 	-- ===== 深色模式 =====
-	local bg = shade(0.05, 0.35)
+	-- 底色直接取自主题色（降低明度/饱和度），所以选蓝色就是蓝底、选紫色就是紫底
+	local bg = shade(0.19, 0.55)
 	local accent = Color3.fromHSV(hue, clamp(saturation, 0.35, 1), clamp(v, 0.5, 1))
 
 	return {
@@ -119,12 +120,12 @@ function ThemeFactory.Build(baseColor, mode)
 		Border = mix(bg, white, 0.20),
 		BorderTransparency = 0,
 
-		TitleBg = mix(bg, accent, 0.12),
+		TitleBg = mix(bg, accent, 0.38),
 		TitleBgTransparency = 0,
-		TitleBgActive = mix(bg, accent, 0.22),
+		TitleBgActive = mix(bg, accent, 0.48),
 		TitleBgActiveTransparency = 0,
 
-		Panel = mix(bg, accent, 0.06),
+		Panel = mix(bg, accent, 0.10),
 		PanelTransparency = 0,
 
 		Text = Color3.fromRGB(242, 244, 248),
@@ -147,7 +148,7 @@ function ThemeFactory.Build(baseColor, mode)
 		TabHover = mix(bg, accent, 0.24),
 		Tab = mix(bg, accent, 0.14),
 		TabTransparency = 0,
-		TabActive = mix(bg, accent, 0.38),
+		TabActive = mix(bg, accent, 0.42),
 		TabActiveTransparency = 0,
 		TabHoverTransparency = 0,
 

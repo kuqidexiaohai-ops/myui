@@ -12,6 +12,7 @@
 
 local Theme = require("../Theme")
 local ThemeManager = require("../Core/ThemeManager")
+local Env = require("../Core/Env")
 
 local ThemeEditor = {}
 ThemeEditor.__index = ThemeEditor
@@ -62,8 +63,7 @@ function ThemeEditor:Build(tab)
 		if not name then
 			return
 		end
-		library:SetTheme(name)
-		-- 用当前选中的主题色重新推导，而不是丢掉它：换模式 = 换底，不换颜色
+		-- 用当前主题色重新推导底/全配色（换模式 = 换深浅，不换色相）
 		library:ApplyBaseColor(picker:GetValue(), name)
 		picker:SetValue(Theme.Accent)
 	end)
@@ -173,7 +173,7 @@ function ThemeEditor:Build(tab)
 			local ok, err = themeLibrary:Load(name)
 			feedback(ok, ok and ("已加载: " .. tostring(name)) or ("加载失败: " .. tostring(err)))
 			picker:SetValue(Theme.Accent)
-			mode:SetValue(ThemeManager.Mode())
+			mode:SetValue(MODE_LABELS[ThemeManager.Mode()] or "蓝色")
 			refreshStatus()
 		end,
 	}
@@ -220,8 +220,39 @@ function ThemeEditor:Build(tab)
 			themeLibrary:ClearDefault()
 			library:SetTheme("Dark")
 			picker:SetValue(Theme.Accent)
-			mode:SetValue("Dark")
-			feedback(true, "已恢复默认（Dark）")
+			mode:SetValue("蓝色")
+			feedback(true, "已恢复默认（蓝色）")
+		end,
+	}
+
+	-- ===== 主题分享 =====
+	local shareInput = themeSection:Input {
+		Text = "分享码",
+		Default = "",
+		Placeholder = "MYUI-THEME:...",
+	}
+
+	themeSection:Button {
+		Text = "导出主题（复制到剪贴板）",
+		Callback = function()
+			local code = themeLibrary:Export()
+			local setclipboard = Env.Global("setclipboard") or Env.Global("toclipboard")
+			if type(setclipboard) == "function" then
+				pcall(setclipboard, code)
+			end
+			print("[MyUI] 主题分享码：" .. code)
+			feedback(true, "分享码已复制，也打印在控制台")
+		end,
+	}
+
+	themeSection:Button {
+		Text = "导入主题",
+		Callback = function()
+			local code = shareInput:GetValue()
+			local name = targetName()
+			local ok, err = themeLibrary:Import(code, name)
+			feedback(ok, ok and ("已导入: " .. tostring(name)) or ("导入失败: " .. tostring(err)))
+			refresh()
 		end,
 	}
 

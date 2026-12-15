@@ -138,6 +138,59 @@ function SaveManager:EnsureFolder()
 	pcall(self.MakeFolder, self.Folder)
 end
 
+function SaveManager:_captureTheme()
+	local library = self.Library
+	if not library or type(library.GetTheme) ~= "function" or type(library.Theme) ~= "table" then
+		return nil
+	end
+
+	local palette = {}
+	for key, value in pairs(library.Theme) do
+		palette[key] = value
+	end
+
+	return {
+		name = library:GetTheme(),
+		palette = palette,
+	}
+end
+
+function SaveManager:_applyTheme(data)
+	if type(data) ~= "table" then
+		return false
+	end
+	local library = self.Library
+	if not library then
+		return false
+	end
+
+	-- 优先用配置里保存的完整配色（自定义改色也能还原）。
+	-- 直接写进当前调色板再刷新，**不注册新主题名**，避免主题列表被污染。
+	if type(data.palette) == "table" and type(library.Theme) == "table" then
+		local target = library.Theme
+		for key, value in pairs(data.palette) do
+			target[key] = value
+		end
+		if type(library.RefreshTheme) == "function" then
+			library:RefreshTheme()
+		end
+		return true
+	end
+
+	if type(data.name) == "string" then
+		if library.Themes and table.find(library:Themes(), data.name) then
+			library:SetTheme(data.name)
+			return true
+		end
+		if library.ThemeLibrary and library.ThemeLibrary.Exists and library.ThemeLibrary:Exists(data.name) then
+			library.ThemeLibrary:Load(data.name)
+			return true
+		end
+	end
+
+	return false
+end
+
 function SaveManager:_captureUI()
 	local window = self.Library.Windows and self.Library.Windows[1]
 	if not window or type(window.GetGeometry) ~= "function" then
@@ -179,6 +232,7 @@ function SaveManager:Save(name)
 		saved = os.time(),
 		values = values,
 		ui = self:_captureUI(),
+		theme = self:_captureTheme(),
 	}
 
 	local encoded, encodeError = Serializer.Encode(payload)
@@ -226,6 +280,9 @@ function SaveManager:Load(name)
 
 	-- 窗口位置/尺寸（旧存档没有这个字段就跳过）
 	self:_applyUI(data.ui)
+
+	-- 配置里记住的主题（旧存档没有就跳过）
+	self:_applyTheme(data.theme)
 
 	return true
 end
