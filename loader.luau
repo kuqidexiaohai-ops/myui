@@ -117,7 +117,7 @@ if commit then
 	}
 end
 mirrors[#mirrors + 1] = { name = "jsDelivr@main", url = cdnUrl(BRANCH) }
-mirrors[#mirrors + 1] = { name = "GitHub Raw", url = rawUrl() .. "?t=" .. os.time() }
+mirrors[#mirrors + 1] = { name = "GitHub Raw", url = noCache(rawUrl()) }
 mirrors[#mirrors + 1] = { name = "localhost", url = "http://127.0.0.1:8088/dist/MyUI.luau" }
 
 -- ===== 3. 拉取 =====
